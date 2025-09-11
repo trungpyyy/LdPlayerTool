@@ -12,13 +12,13 @@ ADB_RETRY_ATTEMPTS = 3
 
 # ==================== IMAGE RECOGNITION SETTINGS ====================
 TEMPLATE_MATCHING_THRESHOLD = 0.9  # 0.0 to 1.0 (higher = more strict)
-IMAGE_CAPTURE_DELAY = 2 # seconds between screenshots
+IMAGE_CAPTURE_DELAY = 10# seconds between screenshots
 TEMPLATE_SEARCH_TIMEOUT = 10  # seconds to wait for objects
 
 # ==================== TASK SETTINGS ====================
 # Delays between task operations (in seconds)
 FARM_DELAY = 2.0
-EXPLORE_DELAY = 3.0
+EXPLORE_DELAY = 5.0
 TRAIN_DELAY = 1.5
 RECRUITMENT_DELAY = 2.0
 
@@ -38,7 +38,7 @@ LOG_DISPLAY_WIDTH = 40
 MAX_LOG_ENTRIES = 1000
 
 # ==================== LOGGING SETTINGS ====================
-LOG_LEVEL = "INFO"  # DEBUG, INFO, WARNING, ERROR
+LOG_LEVEL = "OFF"  # DEBUG, INFO, WARNING, ERROR
 LOG_FORMAT = "%(asctime)s - %(levelname)s - %(message)s"
 LOG_DIRECTORY = "logs"
 LOG_FILENAME_PREFIX = "ld_tool"

@@ -108,7 +108,7 @@ class Farm:
                 if not stop_event.is_set():
                     stop_event.set()
                     tap_wait("resource_gather_btn")
-                    coords = self.detect.wait_until_found(self.device_id, "./images/farm/rm_farm.png")
+                    coords = self.detect.wait_until_found(self.device_id, "./images/farm/rm_farm.png", timeout=3)
                     if coords is not None:
                         self.adb_process.tap(self.device_id, *coords)
                     if tap_wait("matched") is not None:

@@ -2,16 +2,10 @@ import time
 
 from utils.AdbProcess import AdbProcess
 from utils.Detect import Detect
-
+import logging
+logger = logging.getLogger(__name__)
 ACTION_IMAGES = [
     "./images/dotham_1.png",
-    "./images/dotham_2.png",
-    "./images/dotham_3.png",
-    "./images/send.png",
-    "./images/goback.png"
-]
-
-ACTION_IMAGES_CAVE_EXPLORE = [
     "./images/dotham_2.png",
     "./images/dotham_3.png",
     "./images/send.png",
@@ -52,7 +46,7 @@ class Explore:
             pos_tap = (coord["x"], coord["y"])
             self.adb_process.tap(self.device_id, *pos_tap)
         else:
-            print("❌ Không tìm thấy tọa độ Trinh sát, không thể dò mây.")
+            logger.error("❌ Không tìm thấy tọa độ Trinh sát, không thể dò mây.")
             return
         time.sleep(0.5)
         self._tap_by_template_list(ACTION_IMAGES)
@@ -64,7 +58,7 @@ class Explore:
             pos_tap = (coord["x"], coord["y"])
             self.adb_process.tap(self.device_id, *pos_tap)
         else:
-            print("❌ Không tìm thấy tọa độ Trinh sát, không thể dò mây.")
+            logger.error("❌ Không tìm thấy tọa độ Trinh sát, không thể dò mây.")
             return
         time.sleep(0.5)
 
@@ -72,7 +66,7 @@ class Explore:
         if cave_probe_pos:
             self.adb_process.tap(self.device_id, *cave_probe_pos)
         else:
-            print("❌ Không tìm thấy dotham_1.png")
+            logger.error("❌ Không tìm thấy dotham_1.png")
             return
 
         time.sleep(0.85)
@@ -85,34 +79,3 @@ class Explore:
         # Thực hiện các bước còn lại
         self._tap_by_template_list(ACTION_IMAGES_CAVE_PROBE)
         time.sleep(5)
-
-    def perform_action_explore_and_cave_probe(self):
-        coord = next((h for h in self.houses if h["name"] == "Trinh sát"), None)
-        if coord:
-            pos_tap = (coord["x"], coord["y"])
-            self.adb_process.tap(self.device_id, *pos_tap)
-        else:
-            print("❌ Không tìm thấy tọa độ Trinh sát, không thể dò mây.")
-            return
-        time.sleep(0.5)
-
-        cave_probe_pos = self.detect.wait_until_found(self.device_id, "./images/dotham_1.png")
-        if cave_probe_pos:
-            self.adb_process.tap(self.device_id, *cave_probe_pos)
-        else:
-            print("❌ Không tìm thấy dotham_1.png")
-            return
-        time.sleep(0.8)
-        cave_explore_pos = self.detect.wait_until_found(self.device_id, "./images/cave_explore.png",timeout=5, threshold=0.98)
-        img = self.adb_process.capture(self.device_id)
-        cave_d2_pos = self.detect.find_object_position(img, "./images/d2.png", threshold=0.99)
-        if cave_explore_pos and cave_d2_pos == None:
-            # Tap vào 2 tọa độ cố định (nếu cần, bạn có thể tìm template thay vì hardcode)
-            self.adb_process.tap(self.device_id, 750, 212)  # CAVE_PROBE 2
-            time.sleep(0.85)
-            self.adb_process.tap(self.device_id, 993, 605)  # CAVE_PROBE 3
-            time.sleep(0.85)
-            self._tap_by_template_list(ACTION_IMAGES_CAVE_PROBE)
-        else:
-            self._tap_by_template_list(ACTION_IMAGES_CAVE_EXPLORE)
-        self.detect.wait_until_found(self.device_id, "./images/home.png")

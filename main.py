@@ -6,9 +6,6 @@ import logging
 import traceback
 import os
 from datetime import datetime
-
-import cv2
-
 import config
 from utils.HouseManager import HouseManager, load_data  
 from utils.AdbProcess import AdbProcess
@@ -23,6 +20,9 @@ from task.requirement import Recruitment
 def setup_logging():
     """Setup logging configuration with file and console output"""
     # Create logs directory if it doesn't exist
+    if config.LOG_LEVEL.upper() == "OFF":
+        logging.disable(logging.CRITICAL)
+        return logging.getLogger(__name__)
     if not os.path.exists(config.LOG_DIRECTORY):
         os.makedirs(config.LOG_DIRECTORY)
     
@@ -163,17 +163,6 @@ class AdbApp(tk.Tk):
 
             self.home_manager_button = tk.Button(self, text="🏠 Quản lý nhà", command=self.open_house_manager)
             self.home_manager_button.pack(pady=10)
-
-            # Log display
-            self.log_text = tk.Text(self, height=config.LOG_DISPLAY_HEIGHT, width=config.LOG_DISPLAY_WIDTH)
-            self.log_text.pack(pady=5, padx=10)
-            
-            # Scrollbar for log
-            scrollbar = tk.Scrollbar(self, command=self.log_text.yview)
-            scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
-            self.log_text.config(yscrollcommand=scrollbar.set)
-
-            logger.info("UI components initialized successfully")
             
         except Exception as e:
             logger.error(f"Failed to initialize UI: {e}")
@@ -203,7 +192,7 @@ class AdbApp(tk.Tk):
                 logger.info(message)
                 
         except Exception as e:
-            print(f"Error in log_message: {e}")
+            logger.error(f"Error in log_message: {e}")
 
     def open_house_manager(self):
         """Open house manager with error handling"""
@@ -394,36 +383,39 @@ class AdbApp(tk.Tk):
                         self.log_message(f"Failed to capture screenshot from {device}", "ERROR")
                         time.sleep(2)
                         continue
-                    
+                    check_home = detect.check_object_exists(img, "./images/home.png")
+                    if not check_home:
                     # Check for disconnection
-                    disconnected_pos = detect.find_object_position(img, "./images/disconnected.png")
-                    if disconnected_pos:
-                        self.log_message(f"Disconnection detected on {device}, attempting to reconnect")
-                        adb_process.tap(device, 638, 471)
-                        detect.wait_until_found(device, "./images/home.png", timeout=100)
-                        time.sleep(0.5)
-                        continue
-                    # Check for login
-                    other_login = detect.find_object_position(img, "./images/other_login.png")
-                    if other_login:
-                        self.log_message(f"'Other Login' screen detected on {device}, attempting to log in")
-                        confirm = detect.wait_until_found(device, "./images/confirm.png")
-                        time.sleep(300)
-                        adb_process.tap(device, *confirm)
-                        continue
-                    # Always check
-                    pos = detect.find_object_directory(img, "./images/always_check")
-                    if pos:
-                        adb_process.tap(device, *pos)
-                        time.sleep(0.5)
-                        continue
-                    goback_pos = detect.find_object_position(img, "./images/goback.png")
-                    if goback_pos:
-                        adb_process.tap(device, *goback_pos)
-                        detect.wait_until_found(device, "./images/home.png")
-                        time.sleep(0.5)
-                        continue
-
+                        disconnected_pos = detect.find_object_position(img, "./images/disconnected.png")
+                        if disconnected_pos:
+                            self.log_message(f"Disconnection detected on {device}, attempting to reconnect")
+                            adb_process.tap(device, 638, 471)
+                            detect.wait_until_found(device, "./images/home.png", timeout=100)
+                            time.sleep(0.5)
+                            continue
+                        # Check for login
+                        other_login = detect.find_object_position(img, "./images/other_login.png")
+                        if other_login:
+                            self.log_message(f"'Other Login' screen detected on {device}, attempting to log in")
+                            confirm = detect.wait_until_found(device, "./images/confirm.png")
+                            time.sleep(300)
+                            adb_process.tap(device, *confirm)
+                            continue
+                        # Always check
+                        pos = detect.find_object_directory(img, "./images/always_check")
+                        if pos:
+                            adb_process.tap(device, *pos)
+                            time.sleep(0.5)
+                            continue
+                        goback_pos = detect.find_object_position(img, "./images/goback.png")
+                        if goback_pos:
+                            adb_process.tap(device, *goback_pos)
+                            detect.wait_until_found(device, "./images/home.png")
+                            time.sleep(0.5)
+                            continue
+                    helper_check = detect.find_object_directory(img, "./images/helpers_check")
+                    if helper_check:
+                        adb_process.tap(device, *helper_check)
                     tasks = self.device_tasks[device]           
                     # Recruitment
                     if tasks.get("recruitment"):
@@ -448,9 +440,7 @@ class AdbApp(tk.Tk):
                         explorer.houses = houses
                         explorer.device_id = device
                         if detect.check_object_exists_directory(img, "./images/explore_check"):
-                            if tasks.get("explore") and tasks.get("cave"):
-                                explorer.perform_action_explore_and_cave_probe()
-                            elif tasks.get("explore"):
+                            if tasks.get("explore"):
                                 explorer.perform_action_sequence()
                             elif tasks.get("cave"):
                                 explorer.perform_action_cave_probe()
@@ -481,10 +471,16 @@ class AdbApp(tk.Tk):
                             elif army_pos_4 is None and army_count == 4:
                                 farm.perform_action_farm(next_resource)
                             else:
-                                # nếu cả 2 đều có army hoặc army_count khác (>2) -> bạn có thể mở rộng logic ở đây
-                                # ví dụ: khi army_count > 2 tìm các ảnh army_3.png... (nếu cần)
                                 pass
-                    time.sleep(config.IMAGE_CAPTURE_DELAY)
+                    detect.wait_until_found(device, "./images/home.png")
+                    if tasks.get("cave"):
+                        time.sleep(3)
+                    elif tasks.get("explore"):
+                        time.sleep(10)
+                    else:
+                        import random
+                        time.sleep(random.randint(60, 90))
+                        # time.sleep(config.IMAGE_CAPTURE_DELAY)
                     
                 except Exception as e:
                     logger.error(traceback.format_exc())
@@ -508,7 +504,7 @@ if __name__ == "__main__":
         config_errors = config.validate_config()
         if config_errors:
             error_msg = "Configuration errors found:\n" + "\n".join(f"• {error}" for error in config_errors)
-            print(error_msg)
+            logger.info(error_msg)
             if config.SHOW_ERROR_DIALOGS:
                 messagebox.showerror("Configuration Error", error_msg)
             exit(1)

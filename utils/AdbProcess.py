@@ -6,7 +6,7 @@ import traceback
 import time
 
 logger = logging.getLogger(__name__)
-
+CREATE_NO_WINDOW = 0x08000000 
 class AdbProcess:
     def __init__(self, adb_path="adb/adb.exe"):
         self.adb_path = adb_path
@@ -16,7 +16,7 @@ class AdbProcess:
         """Test if ADB is accessible and working"""
         try:
             result = subprocess.run([self.adb_path, "version"], 
-                                  capture_output=True, text=True, timeout=10)
+                                  capture_output=True, text=True, timeout=10, creationflags=CREATE_NO_WINDOW)
             if result.returncode == 0:
                 logger.info(f"ADB initialized successfully: {result.stdout.strip()}")
             else:
@@ -35,7 +35,7 @@ class AdbProcess:
         """Tap on device screen"""
         try:
             command = [self.adb_path, "-s", device_id, "shell", "input", "tap", str(x), str(y)]
-            subprocess.run(command, capture_output=True)
+            subprocess.run(command, capture_output=True, creationflags=CREATE_NO_WINDOW)
         except:
             pass
 
@@ -43,10 +43,15 @@ class AdbProcess:
     def get_connected_devices(self):
         """Get list of connected devices with error handling and logging"""
         try:
-            logger.debug("Getting connected devices...")
-            
-            result = subprocess.run([self.adb_path, "devices"], 
-                                  capture_output=True, text=True, timeout=15)
+            logger.debug("Getting connected devices...") 
+            subprocess.run([self.adb_path, "kill-server"], 
+                        text=True, timeout=5, creationflags=CREATE_NO_WINDOW)
+            subprocess.run([self.adb_path, "start-server"], 
+                        text=True, timeout=5, creationflags=CREATE_NO_WINDOW)
+
+            result = subprocess.run([self.adb_path, "devices"],
+                                    capture_output=True, text=True, timeout=15,
+                                    creationflags=CREATE_NO_WINDOW)
             
             if result.returncode != 0:
                 error_msg = f"Failed to get devices list: {result.stderr}"
@@ -83,7 +88,7 @@ class AdbProcess:
         """Capture screenshot from device and return as OpenCV image"""
         try:
             command = [self.adb_path, "-s", device_id, "exec-out", "screencap", "-p"]
-            result = subprocess.run(command, capture_output=True)
+            result = subprocess.run(command, capture_output=True, creationflags=CREATE_NO_WINDOW)
 
             if result.returncode != 0 or not result.stdout:
                 return None
@@ -109,14 +114,14 @@ class AdbProcess:
             
             # Kill ADB server
             subprocess.run([self.adb_path, "kill-server"], 
-                         capture_output=True, timeout=10)
+                         capture_output=True, timeout=10, creationflags=CREATE_NO_WINDOW)
             
             # Wait a moment
             time.sleep(2)
             
             # Start ADB server
             subprocess.run([self.adb_path, "start-server"], 
-                         capture_output=True, timeout=10)
+                         capture_output=True, timeout=10, creationflags=CREATE_NO_WINDOW)
             
             # Wait for server to be ready
             time.sleep(3)

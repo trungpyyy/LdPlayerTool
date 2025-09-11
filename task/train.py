@@ -1,8 +1,9 @@
+import logging
 import time
 import cv2
 from utils.AdbProcess import AdbProcess
 from utils.Detect import Detect
-
+logger = logging.getLogger(__name__)
 
 class TroopTrainer:
     def __init__(self, adb_process: AdbProcess, detect: Detect, device, houses=None):
@@ -32,12 +33,12 @@ class TroopTrainer:
     def _train_unit(self, house_name: str, template_path: str, label: str):
         coords = next((h for h in self.houses if h["name"] == house_name), None)
         if coords:
-            print(f"Training {label}...")
+            logger.info(f"Training {label}...")
             pos = (coords["x"], coords["y"])
             self._tap_twice(pos)
-            self._tap_template_and_train(template_path, house_name=="Xe Phóng")
+            self._tap_template_and_train(template_path, train_xe=(label == "Xe Phóng"))
         else:
-            print(f"Chưa có tọa độ cho {house_name}.")
+            logger.info(f"Chưa có tọa độ cho {house_name}.")
 
     def train_bo_binh(self):
         self._train_unit("Doanh trại", "./images/train/resource/train_bo_binh_3.png", "Doanh trại")
@@ -80,6 +81,6 @@ class TroopTrainer:
         for unit in unit_templates:
             existed = self.detect.check_object_exists_directory(image=img, template_dir=unit["template_path"])
             if existed:
-                print(f"Phát hiện {unit['name']} — bắt đầu huấn luyện.")
+                logger.info(f"Phát hiện {unit['name']} — bắt đầu huấn luyện.")
                 unit["train_func"]()
                 time.sleep(1)
