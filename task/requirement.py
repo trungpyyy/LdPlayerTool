@@ -11,10 +11,6 @@ class Recruitment:
         self.houses = houses or []
         
     def perform_action_requirement(self, img):
-        requirement_pos = self.detect.find_object_directory(img, "./images/recruitment/check")
-        if not requirement_pos:
-            return
-
         coords = next((h for h in self.houses if h["name"] == "Nhà tuyển dụng"), None)
         if not coords:
             return

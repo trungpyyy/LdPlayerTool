@@ -30,6 +30,71 @@ class AdbProcess:
         except Exception as e:
             logger.error(f"Failed to test ADB connection: {e}")
             raise
+        
+    def check_app_running(self, device_id: str) -> bool:
+        """Check if a specific app is running on the device"""
+        try:
+            result = subprocess.run(
+                [self.adb_path, "-s", device_id, "shell", "pidof", "com.rok.gp.vn"],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                creationflags=CREATE_NO_WINDOW
+            )
+            
+            if result.returncode != 0:
+                logger.error(f"Failed to check app running: {result.stderr}")
+                return False
+            
+            return bool(result.stdout.strip())
+        except Exception as e:
+            logger.error(f"Error checking if com.rok.gp.vn is running on {device_id}: {e}")
+            return False
+        
+    def check_notification(self, device_id: str, is_global: bool) -> bool:
+        """Check if a specific package has active notifications on the device"""
+        try:
+            result = subprocess.run(
+                [self.adb_path, "-s", device_id, "shell", "dumpsys", "notification"],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                creationflags=CREATE_NO_WINDOW
+            )
+            
+            if result.returncode != 0:
+                logger.error(f"Failed to get notifications: {result.stderr}")
+                return False
+            package = "com.lilithgame.roc.gp" if is_global else "com.rok.gp.vn"
+            for line in result.stdout.splitlines():
+                if "NotificationRecord" in line and f"pkg={package}" in line:
+                    return True
+            return False
+        except Exception as e:
+            logger.error(f"Error checking notifications for com.rok.gp.vn on {device_id}: {e}")
+            return False
+    def close_app(self, device_id, is_global):
+        """Close an app on the device"""
+        try:
+            package = "com.lilithgame.roc.gp" if is_global else "com.rok.gp.vn"
+            command = [self.adb_path, "-s", device_id, "shell", "am", "force-stop", package]
+            subprocess.run(command, capture_output=True, creationflags=CREATE_NO_WINDOW)
+        except Exception as e:
+            self.log_message(f"Error closing app: {e}", "ERROR")
+
+    def start_app(self, device_id, is_global):
+        """Open an app on the device"""
+        try:
+            package = "com.lilithgame.roc.gp" if is_global else "com.rok.gp.vn"
+            command = [self.adb_path, "-s", device_id, "shell", "monkey",
+                    "-p", package, "-c", "android.intent.category.LAUNCHER", "1"]
+            subprocess.run(command, capture_output=True, creationflags=CREATE_NO_WINDOW)
+            
+            time.sleep(30)
+            self.tap(device_id, 360, 640)
+            time.sleep(25)
+        except Exception as e:
+            self.log_message(f"Error starting app: {e}", "ERROR")
 
     def tap(self, device_id, x, y):
         """Tap on device screen"""
@@ -44,11 +109,6 @@ class AdbProcess:
         """Get list of connected devices with error handling and logging"""
         try:
             logger.debug("Getting connected devices...") 
-            subprocess.run([self.adb_path, "kill-server"], 
-                        text=True, timeout=5, creationflags=CREATE_NO_WINDOW)
-            subprocess.run([self.adb_path, "start-server"], 
-                        text=True, timeout=5, creationflags=CREATE_NO_WINDOW)
-
             result = subprocess.run([self.adb_path, "devices"],
                                     capture_output=True, text=True, timeout=15,
                                     creationflags=CREATE_NO_WINDOW)
@@ -123,8 +183,6 @@ class AdbProcess:
             subprocess.run([self.adb_path, "start-server"], 
                          capture_output=True, timeout=10, creationflags=CREATE_NO_WINDOW)
             
-            # Wait for server to be ready
-            time.sleep(3)
             
             logger.info("ADB server restarted successfully")
             return True

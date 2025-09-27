@@ -1,0 +1,16 @@
+{
+  "emulator-5554": {
+    "farm": true,
+    "explore": false,
+    "train": true,
+    "cave": false,
+    "food": true,
+    "wood": true,
+    "stone": false,
+    "gold": true,
+    "built": false,
+    "recruitment": false,
+    "army_count": 4,
+    "global": false
+  }
+}

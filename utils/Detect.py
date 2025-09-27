@@ -226,7 +226,7 @@ class Detect:
                     img = self.adb.capture(device)
                     if img is None:
                         logger.warning(f"Failed to capture screenshot on attempt {attempts}")
-                        time.sleep(0.5)
+                        time.sleep(4)
                         continue
                     
                     # Try to find object
@@ -243,7 +243,7 @@ class Detect:
                         return None
                     
                     # Wait before next attempt
-                    time.sleep(0.5)
+                    time.sleep(4)
                     
                 except Exception as e:
                     logger.warning(f"Error in attempt {attempts}: {e}")
