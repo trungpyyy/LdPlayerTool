@@ -236,22 +236,14 @@ class GameController:
             train = TroopTrainer(adb_process=adb_process, detect=detect, device=device)
             explorer = Explore(adb_process=adb_process, detect=detect)
             farm = Farm(adb_process=adb_process, detect=detect)
-            built = Built(adb_process=adb_process, detect=detect)
             recruitment = Recruitment(adb_process=adb_process, detect=detect)
-            executed_any = False
             no_action_counter = 0
             while True:
                 try:   
                     if self.device_paused.get(device, False):
                         time.sleep(0.5)
                         continue
-                    # if executed_any:
-                    #     check_noti = adb_process.check_notification(device, tasks.get("global"))
-                    #     if check_noti:
-                    #         adb_process.start_app(device, tasks.get("global"))
-                    #         time.sleep(10)
-                    #         executed_any = False
-                    # Update device references
+                    executed_any = False
                     houses = load_data().get(device, {}).get("houses", [])
                     
                     # Capture screenshot
@@ -319,7 +311,10 @@ class GameController:
                     if tasks.get("train"):
                         train.device = device
                         train.houses = houses
-                        train.auto_train_units(img)
+                        check_existed = train.auto_train_units(img)
+                        if check_existed:
+                            executed_any = True
+                        
                         
                     # Explore / Cave
                     if tasks.get("explore") or tasks.get("cave"):
@@ -352,18 +347,22 @@ class GameController:
                             army_pos_2 = detect.find_object_position(img, "./images/armies/army_2.png")
                             army_pos_3 = detect.find_object_position(img, "./images/armies/army_3.png")
                             army_pos_4 = detect.find_object_position(img, "./images/armies/army_4.png")
+                            army_pos_5 = detect.find_object_position(img, "./images/armies/army_5.png")
                             
                             if army_pos_1 is None and army_count == 1:
-                                farm.perform_action_farm(next_resource)
+                                farm.perform_action_farm(next_resource, farm_alliance=tasks.get("farm_alliance"))
                                 executed_any = True
                             elif army_pos_2 is None and army_count == 2:
-                                farm.perform_action_farm(next_resource)
+                                farm.perform_action_farm(next_resource, farm_alliance=tasks.get("farm_alliance"))
                                 executed_any = True
                             elif army_pos_3 is None and army_count == 3:
-                                farm.perform_action_farm(next_resource)
+                                farm.perform_action_farm(next_resource, farm_alliance=tasks.get("farm_alliance"))
                                 executed_any = True
                             elif army_pos_4 is None and army_count == 4:
-                                farm.perform_action_farm(next_resource)
+                                farm.perform_action_farm(next_resource, farm_alliance=tasks.get("farm_alliance"))
+                                executed_any = True
+                            elif army_pos_5 is None and army_count == 5:
+                                farm.perform_action_farm(next_resource, farm_alliance=tasks.get("farm_alliance"))
                                 executed_any = True
                             else:
                                 pass
@@ -377,18 +376,21 @@ class GameController:
                         time.sleep(10)
                     else:
                         import random
-                        time.sleep(random.randint(60, 90))
-                        # if executed_any:
-                        #     time.sleep(random.randint(60, 90))
-                        # else:
-                        #     # Fast retry when no actions executed
-                        #     no_action_counter += 1
-                        #     if no_action_counter >= 2:
-                        #         self.ui_callback(f"No actions executed in 5 loops; closing app on {device}")
-                        #         adb_process.close_app(device, tasks.get("global"))
-                        #         break
-                        #     time.sleep(2)
-                        #     continue
+                        if executed_any:
+                            time.sleep(random.randint(3, 5))
+                        else:
+                            # Fast retry when no actions executed
+                            no_action_counter += 1
+                            if no_action_counter >= 2:
+                                self.ui_callback(f"No actions executed in 2 loops; closing app on {device}")
+                                adb_process.close_app(device, tasks.get("global"))
+                                time.sleep(random.randint(1200, 1800)) # Wait 20-30 minutes
+                                adb_process.start_app(device, tasks.get("global"))
+                                time.sleep(30)
+                                no_action_counter = 0
+                                continue
+                            time.sleep(2)
+                            continue
                     
                     # Reset counter if something executed or we are in explore/cave mode
                     if executed_any or tasks.get("explore") or tasks.get("cave"):

@@ -1,6 +1,7 @@
 {
   "emulator-5554": {
     "farm": true,
+    "farm_alliance": false,
     "explore": false,
     "train": true,
     "cave": false,
@@ -11,6 +12,21 @@
     "built": false,
     "recruitment": false,
     "army_count": 4,
+    "global": false
+  },
+  "emulator-5564": {
+    "farm": true,
+    "farm_alliance": false,
+    "explore": false,
+    "train": false,
+    "cave": true,
+    "food": true,
+    "wood": false,
+    "stone": false,
+    "gold": false,
+    "built": false,
+    "recruitment": false,
+    "army_count": 1,
     "global": false
   }
 }

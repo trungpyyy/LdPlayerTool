@@ -60,7 +60,7 @@ class Farm:
         t2.join()        
         
         
-    def perform_action_farm(self, resource="food", delay=0.8):
+    def perform_action_farm(self, resource="food", delay=0.8, farm_alliance: bool = False):
         """Perform search farm action by detecting and tapping on specific icons."""
         
         image_paths = {
@@ -72,6 +72,7 @@ class Farm:
             "matching": "./images/matching.png",
             "resource_gather_btn": "./images/resource_gather_button.png",
             "matched": "./images/matched.png",
+            "noAlliance": "./images/farm/noAlliance.png",
             "goback": "images/goback.png"
         }
 
@@ -85,12 +86,26 @@ class Farm:
                 self.adb_process.tap(self.device_id, *coords)
             time.sleep(delay)
             return True
-
-        # --- các bước ban đầu ---
-        for key in ["home", "search", "resource", "searching", "gather_btn"]:
+        if tap_wait("home") is None:
+            return
+        
+        for key in ["search", "resource", "searching"]:
             if tap_wait(key) is None:
                 return
+            
+        if farm_alliance is False:
+            time.sleep(2)
+            if self.detect.wait_until_found(self.device_id, image_paths["noAlliance"], timeout=5) is False:
+                while True:
+                    if self.detect.wait_until_found(self.device_id, image_paths["noAlliance"], timeout=5):
+                        break
+                    for key in ["search", "resource", "searching"]:
+                        if tap_wait(key) is None:
+                            return
+                    time.sleep(1)
 
+        if tap_wait("gather_btn") is None:
+            return
         # --- chạy matching và resource_gather_btn song song ---
         stop_event = threading.Event()
 

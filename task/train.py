@@ -52,7 +52,7 @@ class TroopTrainer:
     def train_xe_phong(self):
         self._train_unit("Nhà xe", "./images/train/resource/train_xe_3.png", "Xe Phóng")
 
-    def auto_train_units(self, img):
+    def auto_train_units(self, img) -> bool:
         """Tự động huấn luyện các đơn vị nếu template tương ứng xuất hiện trong ảnh chụp."""
 
         unit_templates = [
@@ -77,10 +77,14 @@ class TroopTrainer:
                 "train_func": self.train_cung
             }
         ]
-
+        check_existed = False
         for unit in unit_templates:
-            existed = self.detect.check_object_exists_directory(image=img, template_dir=unit["template_path"])
+            existed = self.detect.check_object_exists_directory(image=img, template_dir=unit["template_path"],threshold=0.85)
             if existed:
+                check_existed = True
                 logger.info(f"Phát hiện {unit['name']} — bắt đầu huấn luyện.")
                 unit["train_func"]()
                 time.sleep(1)
+            else:
+                check_existed = False
+        return check_existed

@@ -38,7 +38,7 @@ LOG_DISPLAY_WIDTH = 40
 MAX_LOG_ENTRIES = 1000
 
 # ==================== LOGGING SETTINGS ====================
-LOG_LEVEL = "OFF"  # DEBUG, INFO, WARNING, ERROR
+LOG_LEVEL = "INFO"  # DEBUG, INFO, WARNING, ERROR
 LOG_FORMAT = "%(asctime)s - %(levelname)s - %(message)s"
 LOG_DIRECTORY = "logs"
 LOG_FILENAME_PREFIX = "ld_tool"

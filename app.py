@@ -58,6 +58,7 @@ class AdbApp(tk.Tk):
             # Task checkboxes
             self.tasks = {
                 "farm": tk.BooleanVar(),
+                "farm_alliance": tk.BooleanVar(),
                 "explore": tk.BooleanVar(),
                 "train": tk.BooleanVar(),
                 "cave": tk.BooleanVar(),
@@ -78,6 +79,7 @@ class AdbApp(tk.Tk):
             self.checkbox_recruitment = tk.Checkbutton(self, text="Tuyển dụng", variable=self.tasks["recruitment"], command=self.on_task_changed)
             self.checkbox_built = tk.Checkbutton(self, text="Xây dựng", variable=self.tasks["built"], command=self.on_task_changed)
             self.checkbox_farm = tk.Checkbutton(self, text="Thu hoạch", variable=self.tasks["farm"], command=self.on_task_changed)
+            self.checkbox_farm_alliance = tk.Checkbutton(self, text="Thu hoạch (Liên minh)", variable=self.tasks["farm_alliance"], command=self.on_task_changed)
             self.checkbox_explore = tk.Checkbutton(self, text="Dò mây", variable=self.tasks["explore"], command=self.on_task_changed)
             self.checkbox_cave = tk.Checkbutton(self, text="Dò hang", variable=self.tasks["cave"], command=self.on_task_changed)
             self.checkbox_train = tk.Checkbutton(self, text="Huấn luyện lính", variable=self.tasks["train"], command=self.on_task_changed)
@@ -86,6 +88,7 @@ class AdbApp(tk.Tk):
             self.checkbox_built.pack(anchor="w", padx=20)
             self.checkbox_recruitment.pack(anchor="w", padx=20)
             self.checkbox_farm.pack(anchor="w", padx=20)
+            self.checkbox_farm_alliance.pack(anchor="w", padx=20)
             
             # Resources frame
             resources_frame = tk.Frame(self)
