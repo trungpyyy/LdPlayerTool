@@ -40,6 +40,16 @@ class Explore:
             else:
                 return
 
+    def _tap_by_template_cave_list(self, image_list: list):
+        """Dò tìm và tap theo danh sách ảnh template."""
+        for idx, image_path in enumerate(image_list, start=1):
+            pos = self.detect.wait_until_found(self.device_id, image_path, time_delay=1)
+            if pos:
+                self.adb_process.tap(self.device_id, *pos)
+                time.sleep(0.3)
+            else:
+                return
+
     def perform_action_sequence(self):
         coord = next((h for h in self.houses if h["name"] == "Trinh sát"), None)
         if coord:
@@ -62,7 +72,7 @@ class Explore:
             return
         time.sleep(0.5)
 
-        cave_probe_pos = self.detect.wait_until_found(self.device_id, "./images/dotham_1.png")
+        cave_probe_pos = self.detect.wait_until_found(self.device_id, "./images/dotham_1.png", time_delay=1)
         if cave_probe_pos:
             self.adb_process.tap(self.device_id, *cave_probe_pos)
         else:
@@ -77,5 +87,5 @@ class Explore:
         time.sleep(0.85)
 
         # Thực hiện các bước còn lại
-        self._tap_by_template_list(ACTION_IMAGES_CAVE_PROBE)
+        self._tap_by_template_cave_list(ACTION_IMAGES_CAVE_PROBE)
         time.sleep(5)

@@ -18,6 +18,7 @@ class Farm:
     def perform_action_using_up(self):
         image_paths = {
             "bag": "./images/bag.png",
+            "list": "./images/farm/list.png",
             "up": "./images/farm/up.png",
             "farm_8": "./images/farm/farm_8.png",
             "farm_24": "./images/farm/farm_24.png",
@@ -30,9 +31,13 @@ class Farm:
                 return None
             self.adb_process.tap(self.device_id, *coords)
             return True
-        for key in ["bag", "up"]:
-            if tap_wait(key) is None:
+        if tap_wait("bag") is None:
+            if tap_wait("list") is None:
                 return
+            if tap_wait("bag") is None:
+                return
+        if tap_wait("up") is None:
+            return
         stop_event = threading.Event()
         def find_8():
             if self.detect.wait_until_found(self.device_id, image_paths["farm_8"]):
@@ -95,9 +100,10 @@ class Farm:
             
         if farm_alliance is False:
             time.sleep(2)
-            if self.detect.wait_until_found(self.device_id, image_paths["noAlliance"], timeout=5) is False:
+            position = self.detect.wait_until_found(self.device_id, image_paths["noAlliance"], timeout=5)
+            if position is None:
                 while True:
-                    if self.detect.wait_until_found(self.device_id, image_paths["noAlliance"], timeout=5):
+                    if self.detect.wait_until_found(self.device_id, image_paths["noAlliance"], timeout=6):
                         break
                     for key in ["search", "resource", "searching"]:
                         if tap_wait(key) is None:

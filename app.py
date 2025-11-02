@@ -15,6 +15,7 @@ class AdbApp(tk.Tk):
             self.title(config.WINDOW_TITLE)
             self.geometry(f"{config.WINDOW_WIDTH}x{config.WINDOW_HEIGHT}")
             self.resizable(False, False)
+            self.protocol("WM_DELETE_WINDOW", self.on_close)
             
             # Try to set icon, but don't crash if it fails
             try:
@@ -25,7 +26,7 @@ class AdbApp(tk.Tk):
             self.configure(bg=config.WINDOW_BACKGROUND)
             
             # Initialize game controller (business logic)
-            self.game_controller = GameController(adb_path=adb_path, ui_callback=self.log_message)
+            self.game_controller = GameController(adb_path=adb_path)
             
             # Initialize UI components
             self._init_ui()
@@ -294,7 +295,19 @@ class AdbApp(tk.Tk):
             error_msg = f"Failed to handle task change: {e}"
             self.log_message(error_msg, "ERROR")
             logger.error(traceback.format_exc())
-
+            
+    def on_close(self):
+        """Handle window close event (clicking X button)"""
+        try:
+            self.log_message("Application is closing...")
+            # Clean up logic if needed
+            if self.game_controller:
+                self.game_controller.stop_all()
+            self.destroy()
+        except Exception as e:
+            logger.error(f"Error on close: {e}")
+            logger.error(traceback.format_exc())
+            self.destroy()
 if __name__ == "__main__":
     # This would be handled by main.py
     pass

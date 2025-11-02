@@ -9,7 +9,6 @@ from utils.Detect import Detect
 from task.train import TroopTrainer
 from task.explore import Explore
 from task.farm import Farm
-from task.built import Built
 from task.requirement import Recruitment
 import requests
 import subprocess
@@ -17,6 +16,8 @@ import hashlib
 import socket
 import json
 import os
+import random
+import time
 
 logger = logging.getLogger(__name__)
 
@@ -30,10 +31,9 @@ def get_hwid():
         return None
 
 class GameController:
-    def __init__(self, adb_path="adb/adb.exe", ui_callback=None):
+    def __init__(self, adb_path="adb/adb.exe"):
         """Initialize game controller with business logic"""
         try:
-            self.ui_callback = ui_callback or self._default_log
             self.adbProcess = AdbProcess(adb_path=adb_path)
             self.home_manager = HouseManager(adb_process=self.adbProcess)
             self.device_tasks = {}
@@ -42,11 +42,20 @@ class GameController:
             self.device_paused = {}
             self.farm_priority = {}
             self.current_farm_index = {}
-            self.adbProcess.restart_adb_server()
             # Persisted tasks file
             self.tasks_state_file = os.path.join("data", "tasks.json")
             self._load_tasks_from_file()
+            # THÊM: Lock để tránh nhiều device login cùng lúc
+            self.login_lock = threading.Lock()
+            self.last_login_time = 0
+            self.min_login_delay = random.randint(180, 300)
             logger.info("GameController initialized successfully")
+            # Restart ADB trong thread phụ để không block UI
+            threading.Thread(
+                target=self.adbProcess.restart_adb_server(),
+                name="ADB-Restart-Thread",
+                daemon=True
+            ).start()
         except Exception as e:
             logger.error(f"Failed to initialize GameController: {e}")
             raise
@@ -73,24 +82,6 @@ class GameController:
         try:
             # Reload saved tasks from disk so UI can reflect defaults on refresh
             self._load_tasks_from_file()
-            # License check (commented out for now)
-            # hwid = get_hwid()
-            # ip_local = socket.gethostbyname(socket.gethostname())
-            # ip = requests.get("https://api.ipify.org").text
-            # timestamp = int(time.time())
-            # res = requests.post("https://check-license.vercel.app/api/license", json={
-            #     "hwid": hwid,
-            #     "ipaddress": ip,
-            #     "ip_local": ip_local,
-            #     "version": "1.0.0",
-            #     "timestamp": timestamp
-            # }, timeout=5)
-            
-            # if res.status_code != 200:
-            #     return {"success": False, "message": "❌ You are banned from using this service.", "show_error": True}
-            # if res.json().get("status") != "success":
-            #     return {"success": False, "message": f"⚠️ {res.json().get('msg')}", "show_error": True}
-
             devices = self.adbProcess.get_connected_devices()
             
             if not devices:
@@ -186,7 +177,6 @@ class GameController:
 
             # Start task thread if not exists and not paused
             if device not in self.device_threads and not self.device_paused.get(device, False):
-                self.ui_callback(f"Starting task thread for device: {device}")
                 t = threading.Thread(target=self.run_device_tasks, args=(device,), daemon=True)
                 self.device_threads[device] = t
                 t.start()
@@ -225,11 +215,34 @@ class GameController:
                 self.current_farm_index[device] = (idx + 1) % n
                 return res_type
         return None
+    def _safe_login(self, device, adb_process, tasks):        
+        # Thêm random delay ban đầu trước khi thử login (10-30 giây)
+        initial_delay = random.randint(10, 30)
+        time.sleep(initial_delay)
+        
+        # Acquire lock để đảm bảo chỉ 1 device login tại một thời điểm
+        with self.login_lock:
+            # Kiểm tra thời gian từ lần login cuối
+            current_time = time.time()
+            time_since_last_login = current_time - self.last_login_time
+            
+            if time_since_last_login < self.min_login_delay:
+                additional_wait = self.min_login_delay - time_since_last_login
+                time.sleep(additional_wait)
+            
+            # Thực hiện login
+            adb_process.start_app(device, tasks.get("global"))
+            
+            # Cập nhật thời gian login cuối
+            self.last_login_time = time.time()
+            
+            # Thêm delay sau khi login
+            post_login_delay = random.randint(30, 60)
+            time.sleep(post_login_delay)
 
     def run_device_tasks(self, device):
         """Run device tasks with comprehensive error handling"""
         try:
-            self.ui_callback(f"Starting task execution for device: {device}")
             
             adb_process = AdbProcess(adb_path="adb/adb.exe")
             detect = Detect(adb=adb_process)
@@ -238,10 +251,11 @@ class GameController:
             farm = Farm(adb_process=adb_process, detect=detect)
             recruitment = Recruitment(adb_process=adb_process, detect=detect)
             no_action_counter = 0
+            
             while True:
                 try:   
                     if self.device_paused.get(device, False):
-                        time.sleep(0.5)
+                        time.sleep(5 * random.uniform(0.7, 1.4))
                         continue
                     executed_any = False
                     houses = load_data().get(device, {}).get("houses", [])
@@ -249,8 +263,7 @@ class GameController:
                     # Capture screenshot
                     img = adb_process.capture(device)
                     if img is None:
-                        self.ui_callback(f"Failed to capture screenshot from {device}", "ERROR")
-                        time.sleep(2)
+                        time.sleep(2 * random.uniform(0.7, 1.4))
                         continue
                     tasks = self.device_tasks[device]     
                     
@@ -259,40 +272,45 @@ class GameController:
                         # Check for disconnection
                         disconnected_pos = detect.find_object_position(img, "./images/disconnected.png")
                         if disconnected_pos:
-                            self.ui_callback(f"Disconnection detected on {device}, attempting to reconnect")
                             adb_process.tap(device, 638, 471)
                             detect.wait_until_found(device, "./images/home.png", timeout=100)
-                            time.sleep(0.5)
+                            time.sleep(0.5 * random.uniform(0.7, 1.4))
                             continue
-                            
-                        # Check for login
-                        other_login = detect.find_object_position(img, "./images/other_login.png")
-                        if other_login:
-                            self.ui_callback(f"'Other Login' screen detected on {device}, attempting to log in")
-                            confirm = detect.wait_until_found(device, "./images/confirm.png")
-                            time.sleep(300)
-                            adb_process.tap(device, *confirm)
-                            continue
-                            
+                           
                         # Always check
                         pos = detect.find_object_directory(img, "./images/always_check")
                         if pos:
                             adb_process.tap(device, *pos)
-                            time.sleep(0.5)
+                            time.sleep(0.5 * random.uniform(0.7, 1.4))
                             continue
                             
                         goback_pos = detect.find_object_position(img, "./images/goback.png")
                         if goback_pos:
                             adb_process.tap(device, *goback_pos)
                             detect.wait_until_found(device, "./images/home.png")
-                            time.sleep(0.5)
+                            time.sleep(0.5 * random.uniform(0.7, 1.4))
                             continue
+                            
+                        # Nếu không tìm thấy home và các trường hợp trên, restart app
                         adb_process.close_app(device, tasks.get("global"))
-                        time.sleep(10)
+                        time.sleep(10 * random.uniform(0.7, 1.4))
                         adb_process.start_app(device, tasks.get("global"))
-                        time.sleep(30)
+                        time.sleep(30 * random.uniform(0.7, 1.4))
                         continue
 
+                    # Explore / Cave
+                    if tasks.get("explore") or tasks.get("cave"):
+                        explorer.houses = houses
+                        explorer.device_id = device
+                        if detect.check_object_exists_directory(img, "./images/explore_check"):
+                            if tasks.get("explore"):
+                                explorer.perform_action_sequence()
+                                executed_any = True
+                                continue
+                            elif tasks.get("cave"):
+                                explorer.perform_action_cave_probe()
+                                executed_any = True
+                                continue
                     # Dismiss helper popups if present
                     helper_check = detect.find_object_directory(img, "./images/helpers_check")
                     if helper_check:
@@ -315,19 +333,6 @@ class GameController:
                         if check_existed:
                             executed_any = True
                         
-                        
-                    # Explore / Cave
-                    if tasks.get("explore") or tasks.get("cave"):
-                        # Explorer setup
-                        explorer.houses = houses
-                        explorer.device_id = device
-                        if detect.check_object_exists_directory(img, "./images/explore_check"):
-                            if tasks.get("explore"):
-                                explorer.perform_action_sequence()
-                                executed_any = True
-                            elif tasks.get("cave"):
-                                explorer.perform_action_cave_probe()
-                                executed_any = True
 
                     # Farming
                     if tasks.get("farm"):
@@ -371,25 +376,30 @@ class GameController:
                     
                     # Decide sleep and no-action policy based on explore/cave
                     if tasks.get("cave"):
-                        time.sleep(3)
+                        time.sleep(2 * random.uniform(0.7, 1.4))
                     elif tasks.get("explore"):
-                        time.sleep(10)
+                        time.sleep(10 * random.uniform(0.7, 1.4))
                     else:
-                        import random
                         if executed_any:
-                            time.sleep(random.randint(3, 5))
+                            time.sleep(random.randint(3, 5) * random.uniform(0.7, 1.4))
                         else:
                             # Fast retry when no actions executed
                             no_action_counter += 1
                             if no_action_counter >= 2:
-                                self.ui_callback(f"No actions executed in 2 loops; closing app on {device}")
+                                
+                                # LOGOUT: Đóng app
                                 adb_process.close_app(device, tasks.get("global"))
-                                time.sleep(random.randint(1200, 1800)) # Wait 20-30 minutes
-                                adb_process.start_app(device, tasks.get("global"))
-                                time.sleep(30)
+                                
+                                # CHỜ 20-30 PHÚT
+                                wait_minutes = random.randint(85, 90)
+                                wait_seconds = wait_minutes * 60
+                                time.sleep(wait_seconds)
+                                
+                                self._safe_login(device, adb_process, tasks)
+                                
                                 no_action_counter = 0
                                 continue
-                            time.sleep(2)
+                            time.sleep(2 * random.uniform(0.7, 1.4))
                             continue
                     
                     # Reset counter if something executed or we are in explore/cave mode
@@ -398,16 +408,28 @@ class GameController:
                     
                 except Exception as e:
                     logger.error(traceback.format_exc())
-                    time.sleep(config.ERROR_RETRY_DELAY)  # Wait before retrying
+                    time.sleep(config.ERROR_RETRY_DELAY)
                     
-            self.ui_callback(f"All tasks stopped for device {device}")
             del self.device_threads[device]
             
         except Exception as e:
             error_msg = f"Critical error in device task execution for {device}: {e}"
-            self.ui_callback(error_msg, "ERROR")
             logger.error(traceback.format_exc())
             
-            # Clean up thread reference
             if device in self.device_threads:
                 del self.device_threads[device]
+                
+    def stop_all(self):
+        """Stop all device tasks and threads"""
+        try:
+            for device in list(self.device_threads.keys()):
+                self.device_paused[device] = True
+            
+            # Wait a moment to let threads notice the pause
+            time.sleep(2)
+            
+            self.device_threads.clear()
+            self.adbProcess.disconnect_all_devices()
+        except Exception as e:
+            logger.error(f"Failed to stop all tasks: {e}")
+            raise

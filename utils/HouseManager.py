@@ -14,8 +14,7 @@ HOUSE_TYPES = [
     "Chuồng ngựa",
     "Trường bắn",
     "Nhà xe",
-    "Nhà tuyển dụng",
-    "Xây dựng"
+    "Nhà tuyển dụng"
 ]
 
 # --- Hàm xử lý file JSON ---

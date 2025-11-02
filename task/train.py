@@ -79,7 +79,7 @@ class TroopTrainer:
         ]
         check_existed = False
         for unit in unit_templates:
-            existed = self.detect.check_object_exists_directory(image=img, template_dir=unit["template_path"],threshold=0.85)
+            existed = self.detect.check_object_exists_directory(image=img, template_dir=unit["template_path"])
             if existed:
                 check_existed = True
                 logger.info(f"Phát hiện {unit['name']} — bắt đầu huấn luyện.")

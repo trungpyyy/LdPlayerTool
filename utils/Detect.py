@@ -1,3 +1,4 @@
+import random
 import cv2
 import numpy as np
 import logging
@@ -144,117 +145,116 @@ class Detect:
 
     def find_object_position(self, image, template, threshold=0.9):
         """
-        Tìm vị trí của đối tượng trong ảnh dựa trên mẫu.
-        :param image: Ảnh gốc (numpy array).
-        :param template: Mẫu cần tìm (numpy array).
-        :param threshold: Ngưỡng tương đồng để xác định vị trí.
-        :return: Vị trí tâm (x, y) tròn chính giữa của đối tượng nếu tìm thấy, ngược lại None.
+        Find the object's position in the image based on the given template.
+        Adds a small random offset around the detected center to simulate
+        natural tapping and improve stability.
         """
         start_time = time.time()
         try:
             if image is None:
                 logger.error("Input image is None")
                 return None
-                
+
             if template is None:
                 logger.error("Template path is None")
                 return None
-            
-            # Check if template file exists
+
             if not os.path.exists(template):
                 logger.error(f"Template file not found: {template}")
                 return None
-            
-            # Load template image
+
             template_img = cv2.imread(template, cv2.IMREAD_COLOR)
             if template_img is None:
                 logger.error(f"Failed to load template image: {template}")
                 return None
-            
-            # Check image dimensions
+
             if image.shape[0] < template_img.shape[0] or image.shape[1] < template_img.shape[1]:
                 logger.warning(f"Image too small for template {template}. Image: {image.shape}, Template: {template_img.shape}")
                 return None
-            
-            # Perform template matching
+
+            # Template matching
             result = cv2.matchTemplate(image, template_img, cv2.TM_CCOEFF_NORMED)
             yloc, xloc = np.where(result >= threshold)
-            
+
             if len(xloc) == 0 or len(yloc) == 0:
                 max_val = np.max(result)
                 logger.debug(f"No match found for template {template}. Best match: {max_val:.3f}, threshold: {threshold}")
                 return None
-            
-            # Find the best match (highest confidence)
+
+            # Find best match (highest correlation)
             best_idx = np.argmax(result)
             best_y, best_x = np.unravel_index(best_idx, result.shape)
             confidence = result[best_y, best_x]
-            
+
             # Calculate center position
             x = int(best_x + template_img.shape[1] / 2)
             y = int(best_y + template_img.shape[0] / 2)
+
+            # Apply small random jitter to make tap area more natural
+            jitter_x = random.randint(-5, 5)
+            jitter_y = random.randint(-5, 5)
+            x += jitter_x
+            y += jitter_y
+
             inference_time = time.time() - start_time
-            logger.info(f"Found {template.split('/')[-1]}: conf={confidence:.3f}, time={inference_time:.4f}s")
+            logger.info(
+                f"Found {os.path.basename(template)}: conf={confidence:.3f}, time={inference_time:.4f}s, jitter=({jitter_x},{jitter_y})"
+            )
+
             return (x, y)
-            
+
         except Exception as e:
             error_msg = f"Error in find_object_position for template {template}: {e}"
             logger.error(error_msg)
             logger.error(traceback.format_exc())
             return None
 
-    def wait_until_found(self, device, template, threshold=0.9, timeout=10):
+    def wait_until_found(self, device, template, threshold=0.9, timeout=10, time_delay=1.0):
         """
-        Chờ cho đến khi tìm thấy đối tượng trong ảnh.
-        :param device: Device ID.
-        :param template: Mẫu cần tìm (string).
-        :param threshold: Ngưỡng tương đồng để xác định vị trí.
-        :param timeout: Thời gian chờ tối đa (giây).
-        :return: Vị trí tâm (x, y) tròn chính giữa của đối tượng nếu tìm thấy, ngược lại None.
+        Wait until the specified template is found on the screen.
+        Uses exponential backoff and jitter to avoid robotic fixed intervals.
         """
         try:
-            logger.info(f"Waiting for object {template} on device {device} (timeout: {timeout}s)")
-            
             start_time = cv2.getTickCount()
             attempts = 0
-            
+            delay = time_delay  # initial delay
+
             while True:
                 attempts += 1
-                
+
                 try:
                     # Capture screenshot
                     img = self.adb.capture(device)
                     if img is None:
-                        logger.warning(f"Failed to capture screenshot on attempt {attempts}")
-                        time.sleep(4)
+                        time.sleep(delay)
+                        delay = min(3.0, delay * 1.35) + random.uniform(-0.2, 0.2)
                         continue
-                    
+
                     # Try to find object
                     position = self.find_object_position(img, template, threshold)
                     if position is not None:
-                        elapsed = (cv2.getTickCount() - start_time) / cv2.getTickFrequency()
-                        logger.info(f"Object {template} found after {elapsed:.2f}s ({attempts} attempts)")
+                        logger.info(f"Found {template} after {attempts} attempts (delay={delay:.2f}s)")
                         return position
-                    
+
                     # Check timeout
                     elapsed = (cv2.getTickCount() - start_time) / cv2.getTickFrequency()
                     if elapsed > timeout:
-                        logger.warning(f"Timeout waiting for object {template} after {elapsed:.2f}s")
+                        logger.warning(f"Timeout waiting for {template} after {attempts} attempts.")
                         return None
-                    
-                    # Wait before next attempt
-                    time.sleep(4)
-                    
+
+                    # Wait before next attempt with exponential backoff + jitter
+                    time.sleep(delay)
+                    delay = min(3.0, delay * 1.35) + random.uniform(-0.2, 0.2)
+
                 except Exception as e:
-                    logger.warning(f"Error in attempt {attempts}: {e}")
+                    logger.debug(f"Retrying after error: {e}")
                     time.sleep(0.5)
                     continue
-                    
+
         except Exception as e:
-            error_msg = f"Error in wait_until_found for template {template}: {e}"
-            logger.error(error_msg)
-            logger.error(traceback.format_exc())
+            logger.error(f"Error in wait_until_found: {e}")
             return None
+                    
 
     def get_image_info(self, image):
         """Get basic information about an image for debugging"""
