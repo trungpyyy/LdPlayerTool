@@ -191,8 +191,8 @@ class Detect:
             y = int(best_y + template_img.shape[0] / 2)
 
             # Apply small random jitter to make tap area more natural
-            jitter_x = random.randint(-5, 5)
-            jitter_y = random.randint(-5, 5)
+            jitter_x = random.randint(-2, 2)
+            jitter_y = random.randint(-2, 2)
             x += jitter_x
             y += jitter_y
 

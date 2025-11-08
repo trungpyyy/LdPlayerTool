@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 import threading
 import time
 import logging
@@ -13,7 +14,6 @@ from task.requirement import Recruitment
 import requests
 import subprocess
 import hashlib
-import socket
 import json
 import os
 import random
@@ -52,10 +52,11 @@ class GameController:
             logger.info("GameController initialized successfully")
             # Restart ADB trong thread phụ để không block UI
             threading.Thread(
-                target=self.adbProcess.restart_adb_server(),
+                target=self.adbProcess.restart_adb_server,
                 name="ADB-Restart-Thread",
                 daemon=True
             ).start()
+
         except Exception as e:
             logger.error(f"Failed to initialize GameController: {e}")
             raise
@@ -239,7 +240,11 @@ class GameController:
             # Thêm delay sau khi login
             post_login_delay = random.randint(30, 60)
             time.sleep(post_login_delay)
-
+    def is_within_blocked_hours(self):
+        """Check if current time is within blocked hours (8:00-14:00 UTC)"""
+        now_utc = datetime.now(timezone.utc)
+        current_hour = now_utc.hour
+        return 8 <= current_hour < 15
     def run_device_tasks(self, device):
         """Run device tasks with comprehensive error handling"""
         try:
@@ -253,7 +258,7 @@ class GameController:
             no_action_counter = 0
             
             while True:
-                try:   
+                try:
                     if self.device_paused.get(device, False):
                         time.sleep(5 * random.uniform(0.7, 1.4))
                         continue
@@ -391,10 +396,18 @@ class GameController:
                                 adb_process.close_app(device, tasks.get("global"))
                                 
                                 # CHỜ 20-30 PHÚT
-                                wait_minutes = random.randint(85, 90)
+                                delay_min = tasks.get("delay_min", 85)
+                                delay_max = tasks.get("delay_max", 90)
+                                wait_minutes = random.randint(delay_min, delay_max)
+                                logger.info(f"[{device}] 😴 No tasks available. Waiting {wait_minutes} minutes before retry...")
                                 wait_seconds = wait_minutes * 60
                                 time.sleep(wait_seconds)
-                                
+                                # CHECK TIME-BASED BLOCKING FIRST
+                                while self.is_within_blocked_hours():
+                                    now_utc = datetime.now(timezone.utc)
+                                    current_time = now_utc.strftime("%H:%M:%S UTC")
+                                    logger.info(f"[{device}] ⏸️  Blocked time ({current_time}). Sleeping 5 minutes...")
+                                    time.sleep(300)  # Sleep 5 minutes and recheck
                                 self._safe_login(device, adb_process, tasks)
                                 
                                 no_action_counter = 0

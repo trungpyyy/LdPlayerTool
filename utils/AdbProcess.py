@@ -161,7 +161,6 @@ class AdbProcess:
                 str(y),
             ]
             subprocess.run(command, capture_output=True, creationflags=CREATE_NO_WINDOW)
-            time.sleep(random.uniform(0.8, 1.3))  # small random delay
         except Exception as e:
             print(f"[WARN] Tap failed on {device_id}: {e}")
 

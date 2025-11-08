@@ -71,6 +71,8 @@ class AdbApp(tk.Tk):
                 "recruitment": tk.BooleanVar(),
                 "army_count": tk.IntVar(value=1),
                 "global": tk.BooleanVar(),
+                "delay_min": tk.IntVar(value=85),  # NEW: Min delay in minutes
+                "delay_max": tk.IntVar(value=90),  # NEW: Max delay in minutes
             }
             
             self.checkbox_global = tk.Checkbutton(self, text="Bản quốc tế", variable=self.tasks["global"], command=self.on_task_changed)
@@ -108,6 +110,33 @@ class AdbApp(tk.Tk):
                     width=5)
             self.spin.bind("<Return>", self.on_task_changed)
             self.spin.pack(padx=20, pady=5)
+            
+            # NEW: Delay configuration frame
+            delay_frame = tk.Frame(self)
+            delay_frame.pack(padx=20, pady=10)
+            
+            tk.Label(delay_frame, text="⏱️ Thời gian chờ khi hết việc (phút):", font=("Arial", 10, "bold")).pack(anchor="w")
+            
+            delay_inputs_frame = tk.Frame(delay_frame)
+            delay_inputs_frame.pack(anchor="w", pady=5)
+            
+            tk.Label(delay_inputs_frame, text="Từ:", font=("Arial", 9)).pack(side="left", padx=(0, 5))
+            self.delay_min_spin = tk.Spinbox(delay_inputs_frame, from_=1, to=180,
+                    font=("Arial", 12),
+                    textvariable=self.tasks["delay_min"],
+                    width=5)
+            self.delay_min_spin.bind("<Return>", self.on_task_changed)
+            self.delay_min_spin.pack(side="left", padx=5)
+            
+            tk.Label(delay_inputs_frame, text="đến:", font=("Arial", 9)).pack(side="left", padx=(10, 5))
+            self.delay_max_spin = tk.Spinbox(delay_inputs_frame, from_=1, to=180,
+                    font=("Arial", 12),
+                    textvariable=self.tasks["delay_max"],
+                    width=5)
+            self.delay_max_spin.bind("<Return>", self.on_task_changed)
+            self.delay_max_spin.pack(side="left", padx=5)
+            
+            tk.Label(delay_inputs_frame, text="phút", font=("Arial", 9)).pack(side="left", padx=5)
             
             # Pack resource checkboxes
             self.checkbox_food.pack(side="left", padx=20)
@@ -259,7 +288,7 @@ class AdbApp(tk.Tk):
                 
                 # Update UI with loaded tasks
                 for task, var in self.tasks.items():
-                    var.set(loaded_tasks.get(task, False))
+                    var.set(loaded_tasks.get(task, var.get()))
                     
                 # Update pause button
                 is_paused = self.game_controller.is_device_paused(device)
@@ -278,6 +307,15 @@ class AdbApp(tk.Tk):
         try:
             current_device = self.game_controller.get_current_device()
             if current_device:
+                # Validate delay values
+                delay_min = self.tasks["delay_min"].get()
+                delay_max = self.tasks["delay_max"].get()
+                
+                if delay_min > delay_max:
+                    messagebox.showwarning("Cảnh báo", "Thời gian tối thiểu không được lớn hơn thời gian tối đa!")
+                    self.tasks["delay_min"].set(delay_max)
+                    return
+                
                 # Get current task states
                 current_tasks = {task: var.get() for task, var in self.tasks.items()}
                 
@@ -285,7 +323,7 @@ class AdbApp(tk.Tk):
                 self.game_controller.update_device_tasks(current_device, current_tasks)
                 
                 # Log task changes
-                active_tasks = [task for task, var in self.tasks.items() if var.get()]
+                active_tasks = [task for task, var in self.tasks.items() if isinstance(var.get(), bool) and var.get()]
                 if active_tasks:
                     self.log_message(f"Tasks activated for {current_device}: {', '.join(active_tasks)}")
                 else:
@@ -308,6 +346,7 @@ class AdbApp(tk.Tk):
             logger.error(f"Error on close: {e}")
             logger.error(traceback.format_exc())
             self.destroy()
+
 if __name__ == "__main__":
     # This would be handled by main.py
     pass
