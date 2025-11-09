@@ -216,6 +216,7 @@ class GameController:
                 self.current_farm_index[device] = (idx + 1) % n
                 return res_type
         return None
+    
     def _safe_login(self, device, adb_process, tasks):        
         # Thêm random delay ban đầu trước khi thử login (10-30 giây)
         initial_delay = random.randint(10, 30)
@@ -240,11 +241,13 @@ class GameController:
             # Thêm delay sau khi login
             post_login_delay = random.randint(30, 60)
             time.sleep(post_login_delay)
+    
     def is_within_blocked_hours(self):
         """Check if current time is within blocked hours (8:00-14:00 UTC)"""
         now_utc = datetime.now(timezone.utc)
         current_hour = now_utc.hour
         return 8 <= current_hour < 15
+    
     def run_device_tasks(self, device):
         """Run device tasks with comprehensive error handling"""
         try:
@@ -256,7 +259,25 @@ class GameController:
             farm = Farm(adb_process=adb_process, detect=detect)
             recruitment = Recruitment(adb_process=adb_process, detect=detect)
             no_action_counter = 0
-            using_up = False
+            
+            # Load using_up from persisted tasks
+            tasks = self.device_tasks[device]
+            using_up = tasks.get("using_up", False)
+            
+            # Check if we need to resume waiting from a previous session
+            wait_until = tasks.get("wait_until")
+            if wait_until:
+                current_time = time.time()
+                if current_time < wait_until:
+                    remaining_seconds = int(wait_until - current_time)
+                    remaining_minutes = remaining_seconds // 60
+                    logger.info(f"[{device}] ⏰ Resuming wait: {remaining_minutes} minutes remaining...")
+                    time.sleep(remaining_seconds)
+                # Clear wait_until after resuming
+                tasks["wait_until"] = None
+                self.device_tasks[device] = tasks
+                self._save_tasks_to_file()
+            
             while True:
                 try:
                     if self.device_paused.get(device, False):
@@ -346,6 +367,10 @@ class GameController:
                         if using_up is True:
                             if farm.perform_action_using_up():
                                 using_up = False
+                                # Save using_up state back to tasks
+                                tasks["using_up"] = using_up
+                                self.device_tasks[device] = tasks
+                                self._save_tasks_to_file()
 
                         army_count = tasks.get("army_count")
                         next_resource = self.get_next_farm_type(device, tasks)
@@ -399,12 +424,31 @@ class GameController:
                                 delay_min = tasks.get("delay_min", 85)
                                 delay_max = tasks.get("delay_max", 90)
                                 wait_minutes = random.randint(delay_min, delay_max)
-                                logger.info(f"[{device}] 😴 No tasks available. Waiting {wait_minutes} minutes before retry...")
                                 wait_seconds = wait_minutes * 60
+                                
+                                # Calculate and save wait_until timestamp
+                                wait_until_timestamp = time.time() + wait_seconds
+                                tasks["wait_until"] = wait_until_timestamp
+                                tasks["last_wait_duration"] = wait_minutes
+                                self.device_tasks[device] = tasks
+                                self._save_tasks_to_file()
+                                
+                                logger.info(f"[{device}] 😴 No tasks available. Waiting {wait_minutes} minutes before retry...")
                                 time.sleep(wait_seconds)
+                                
+                                # Clear wait_until after completing wait
+                                tasks["wait_until"] = None
+                                self.device_tasks[device] = tasks
+                                self._save_tasks_to_file()
+                                
                                 # CHECK TIME-BASED BLOCKING FIRST
                                 while self.is_within_blocked_hours():
                                     using_up = True
+                                    # Save using_up state back to tasks
+                                    tasks["using_up"] = using_up
+                                    self.device_tasks[device] = tasks
+                                    self._save_tasks_to_file()
+                                    
                                     now_utc = datetime.now(timezone.utc)
                                     current_time = now_utc.strftime("%H:%M:%S UTC")
                                     logger.info(f"[{device}] ⏸️  Blocked time ({current_time}). Sleeping 5 minutes...")
