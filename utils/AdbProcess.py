@@ -1,142 +1,75 @@
-import subprocess
-import cv2
-import numpy as np
 import logging
 import traceback
 import time
+import random
+import uiautomator2 as u2
+import adbutils
 
 logger = logging.getLogger(__name__)
-from subprocess import CREATE_NO_WINDOW
-import subprocess
-import time
-import random
 
 
 class AdbProcess:
     def __init__(self, adb_path="adb/adb.exe", screen_width=720, screen_height=1280):
         self.adb_path = adb_path
-        self._test_adb_connection()
         self.screen_width = screen_width
         self.screen_height = screen_height
+        self.devices = {}  # Cache device connections
 
-    def _test_adb_connection(self):
-        """Test if ADB is accessible and working"""
-        try:
-            result = subprocess.run(
-                [self.adb_path, "version"],
-                capture_output=True,
-                text=True,
-                timeout=10,
-                creationflags=CREATE_NO_WINDOW,
-            )
-            if result.returncode == 0:
-                logger.info(f"ADB initialized successfully: {result.stdout.strip()}")
-            else:
-                logger.error(f"ADB version check failed: {result.stderr}")
-        except FileNotFoundError:
-            logger.error(f"ADB executable not found at: {self.adb_path}")
-            raise FileNotFoundError(f"ADB executable not found at: {self.adb_path}")
-        except subprocess.TimeoutExpired:
-            logger.error("ADB version check timed out")
-            raise TimeoutError("ADB version check timed out")
-        except Exception as e:
-            logger.error(f"Failed to test ADB connection: {e}")
-            raise
+    def _get_device(self, device_id: str):
+        """Get or create a u2 device connection"""
+        if device_id not in self.devices:
+            try:
+                self.devices[device_id] = u2.connect(device_id)
+                logger.info(f"Connected to device {device_id}")
+            except Exception as e:
+                logger.error(f"Failed to connect to device {device_id}: {e}")
+                raise
+        return self.devices[device_id]
 
     def check_notification(self, device_id: str, is_global: bool) -> bool:
         """Check if a specific package has active notifications on the device"""
         try:
-            result = subprocess.run(
-                [self.adb_path, "-s", device_id, "shell", "dumpsys", "notification"],
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True,
-                creationflags=CREATE_NO_WINDOW,
-            )
-
-            if result.returncode != 0:
-                logger.error(f"Failed to get notifications: {result.stderr}")
-                return False
+            d = self._get_device(device_id)
             package = "com.lilithgame.roc.gp" if is_global else "com.rok.gp.vn"
-            for line in result.stdout.splitlines():
-                if "NotificationRecord" in line and f"pkg={package}" in line:
-                    return True
-            return False
+
+            # Open notification panel
+            d.open_notification()
+            time.sleep(1)
+
+            # Check if notification exists for the package
+            has_notification = d(packageName=package).exists
+
+            # Close notification panel
+            d.press("back")
+
+            return has_notification
         except Exception as e:
-            logger.error(
-                f"Error checking notifications for com.rok.gp.vn on {device_id}: {e}"
-            )
+            logger.error(f"Error checking notifications for {device_id}: {e}")
             return False
 
-    def close_app(self, device_id, is_global):
+    def close_app(self, device_id: str, is_global: bool):
         """Close an app on the device"""
         try:
+            d = self._get_device(device_id)
             package = "com.lilithgame.roc.gp" if is_global else "com.rok.gp.vn"
-            command = [
-                self.adb_path,
-                "-s",
-                device_id,
-                "shell",
-                "am",
-                "force-stop",
-                package,
-            ]
-            subprocess.run(command, capture_output=True, creationflags=CREATE_NO_WINDOW)
+            d.app_stop(package)
+            logger.info(f"Closed app {package} on {device_id}")
         except Exception as e:
-            self.log_message(f"Error closing app: {e}", "ERROR")
+            logger.error(f"Error closing app: {e}")
 
-    def start_app(self, device_id, is_global):
-        """Start the RoK app gracefully without monkey"""
+    def start_app(self, device_id: str, is_global: bool):
+        """Start the RoK app gracefully"""
         try:
-            # Select correct package name
+            d = self._get_device(device_id)
             package = "com.lilithgame.roc.gp" if is_global else "com.rok.gp.vn"
 
-            # Try to resolve launcher activity dynamically
-            resolve_cmd = [
-                self.adb_path,
-                "-s",
-                device_id,
-                "shell",
-                "cmd",
-                "package",
-                "resolve-activity",
-                "--brief",
-                package,
-            ]
-            result = subprocess.run(
-                resolve_cmd,
-                capture_output=True,
-                text=True,
-                creationflags=CREATE_NO_WINDOW,
-            )
-            activity = (
-                result.stdout.strip().splitlines()[-1] if result.returncode == 0 else ""
-            )
+            # Start the app
+            d.app_start(package)
 
-            # Fallback if not resolved
-            if not activity or "/" not in activity:
-                activity = f"{package}/.MainActivity"
-
-            # Launch app directly
-            launch_cmd = [
-                self.adb_path,
-                "-s",
-                device_id,
-                "shell",
-                "am",
-                "start",
-                "-n",
-                activity,
-            ]
-            subprocess.run(
-                launch_cmd, capture_output=True, creationflags=CREATE_NO_WINDOW
-            )
-
-            # Randomized post-launch wait (avoid fixed 30s)
+            # Randomized post-launch wait
             time.sleep(random.uniform(15, 25))
 
-            # Optionally detect home or specific UI state here
-            # If not available, tap center with jitter
+            # Tap center with jitter
             x = 360 + random.randint(-15, 15)
             y = 640 + random.randint(-15, 15)
             self.tap(device_id, x, y)
@@ -144,87 +77,55 @@ class AdbProcess:
             # Random small wait after tap
             time.sleep(random.uniform(15, 25))
 
+            logger.info(f"Started app {package} on {device_id}")
         except Exception as e:
-            self.log_message(f"Error starting app: {e}", "ERROR")
+            logger.error(f"Error starting app: {e}")
 
-    def tap(self, device_id, x, y):
+    def tap(self, device_id: str, x: int, y: int):
         """Tap on device screen with slight random jitter"""
         try:
-            command = [
-                self.adb_path,
-                "-s",
-                device_id,
-                "shell",
-                "input",
-                "tap",
-                str(x),
-                str(y),
-            ]
-            subprocess.run(command, capture_output=True, creationflags=CREATE_NO_WINDOW)
+            d = self._get_device(device_id)
+            d.click(x, y)
+            time.sleep(random.uniform(0.5, 0.7))
         except Exception as e:
-            print(f"[WARN] Tap failed on {device_id}: {e}")
+            logger.warning(f"Tap failed on {device_id}: {e}")
 
     def get_connected_devices(self, limit=None, offset=0):
         """Get list of connected devices with pagination support"""
         try:
             logger.debug("Getting connected devices...")
-            result = subprocess.run(
-                [self.adb_path, "devices"],
-                capture_output=True,
-                text=True,
-                timeout=15,
-                creationflags=CREATE_NO_WINDOW,
-            )
 
-            if result.returncode != 0:
-                error_msg = f"Failed to get devices list: {result.stderr}"
-                logger.error(error_msg)
-                return []
+            # ✅ Use adbutils to get all connected devices
+            devices = adbutils.adb.device_list()
+            device_ids = [d.serial for d in devices]
 
-            lines = result.stdout.strip().splitlines()[1:]  # Skip header line
-            devices = []
-
-            for line in lines:
-                if "device" in line and not line.strip().startswith("*"):
-                    device_id = line.split()[0]
-                    devices.append(device_id)
-                    logger.debug(f"Found device: {device_id}")
-
-            # Thêm delay nhỏ để tránh check quá nhanh
+            # Add delay to avoid checking too fast
             time.sleep(random.uniform(0.2, 0.5))
 
             # Pagination
             if limit is not None:
-                devices = devices[offset : offset + limit]
+                device_ids = device_ids[offset : offset + limit]
 
-            logger.info(f"Found {len(devices)} connected device(s)")
-            return devices
+            logger.info(f"Found {len(device_ids)} connected device(s)")
+            return device_ids
 
-        except subprocess.TimeoutExpired:
-            error_msg = "Device list command timed out"
-            logger.error(error_msg)
-            return []
         except Exception as e:
             error_msg = f"Unexpected error getting devices: {e}"
             logger.error(error_msg)
             logger.error(traceback.format_exc())
             return []
 
-    def capture(self, device_id):
+    def capture(self, device_id: str):
         """Capture screenshot from device and return as OpenCV image"""
         try:
-            command = [self.adb_path, "-s", device_id, "exec-out", "screencap", "-p"]
-            result = subprocess.run(
-                command, capture_output=True, creationflags=CREATE_NO_WINDOW
-            )
+            d = self._get_device(device_id)
 
-            if result.returncode != 0 or not result.stdout:
-                return None
+            # Get screenshot as PIL Image
+            screenshot = d.screenshot(format="opencv")
 
-            return cv2.imdecode(
-                np.frombuffer(result.stdout, np.uint8), cv2.IMREAD_COLOR
-            )
-        except:
+            return screenshot
+        except Exception as e:
+            logger.error(f"Failed to capture screenshot from {device_id}: {e}")
             return None
 
     def restart_adb_server(self):
@@ -232,20 +133,24 @@ class AdbProcess:
         try:
             logger.info("Restarting ADB server...")
 
-            # Kill ADB server
+            # Clear device cache
+            self.devices.clear()
+
+            # uiautomator2 doesn't directly manage ADB server
+            # We can use adb commands if needed
+            import subprocess
+
             subprocess.run(
                 [self.adb_path, "kill-server"],
                 capture_output=True,
                 timeout=10,
-                creationflags=CREATE_NO_WINDOW,
+                creationflags=subprocess.CREATE_NO_WINDOW,
             )
-
-            # Start ADB server
             subprocess.run(
                 [self.adb_path, "start-server"],
                 capture_output=True,
                 timeout=10,
-                creationflags=CREATE_NO_WINDOW,
+                creationflags=subprocess.CREATE_NO_WINDOW,
             )
 
             logger.info("ADB server restarted successfully")
@@ -260,13 +165,48 @@ class AdbProcess:
         """Disconnect all connected devices"""
         try:
             logger.info("Disconnecting all devices...")
+
+            # Clear device cache
+            self.devices.clear()
+
+            # Use adb disconnect
+            import subprocess
+
             subprocess.run(
                 [self.adb_path, "disconnect"],
                 capture_output=True,
                 timeout=10,
-                creationflags=CREATE_NO_WINDOW,
+                creationflags=subprocess.CREATE_NO_WINDOW,
             )
+
             logger.info("All devices disconnected")
         except Exception as e:
             error_msg = f"Failed to disconnect devices: {e}"
             logger.error(error_msg)
+
+    def get_device_info(self, device_id: str):
+        """Get device information"""
+        try:
+            d = self._get_device(device_id)
+            return d.info
+        except Exception as e:
+            logger.error(f"Failed to get device info: {e}")
+            return None
+
+    def is_screen_on(self, device_id: str):
+        """Check if device screen is on"""
+        try:
+            d = self._get_device(device_id)
+            return d.info.get("screenOn", False)
+        except Exception as e:
+            logger.error(f"Failed to check screen state: {e}")
+            return False
+
+    def wake_screen(self, device_id: str):
+        """Wake device screen"""
+        try:
+            d = self._get_device(device_id)
+            d.screen_on()
+            logger.info(f"Screen turned on for {device_id}")
+        except Exception as e:
+            logger.error(f"Failed to wake screen: {e}")

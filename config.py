@@ -2,14 +2,6 @@
 Configuration file for Rise of Kingdoms Tool
 All settings can be modified here without changing the main code
 """
-
-import os
-
-# ==================== ADB SETTINGS ====================
-ADB_PATH = "adb/adb.exe"
-ADB_TIMEOUT = 15  # seconds
-ADB_RETRY_ATTEMPTS = 3
-
 # ==================== IMAGE RECOGNITION SETTINGS ====================
 TEMPLATE_MATCHING_THRESHOLD = 0.9  # 0.0 to 1.0 (higher = more strict)
 IMAGE_CAPTURE_DELAY = 10# seconds between screenshots
@@ -81,9 +73,6 @@ def validate_config():
     """Validate configuration settings"""
     errors = []
     
-    # Check ADB path
-    if not os.path.exists(ADB_PATH):
-        errors.append(f"ADB path not found: {ADB_PATH}")
     
     # Check threshold values
     if not 0.0 <= TEMPLATE_MATCHING_THRESHOLD <= 1.0:
@@ -93,20 +82,11 @@ def validate_config():
     if any(delay < 0 for delay in [FARM_DELAY, EXPLORE_DELAY, TRAIN_DELAY, RECRUITMENT_DELAY]):
         errors.append("All delay values must be non-negative")
     
-    # Check timeout values
-    if any(timeout <= 0 for timeout in [ADB_TIMEOUT, TEMPLATE_SEARCH_TIMEOUT]):
-        errors.append("All timeout values must be positive")
-    
     return errors
 
 def get_config_summary():
     """Get a summary of current configuration"""
     return {
-        "ADB Settings": {
-            "Path": ADB_PATH,
-            "Timeout": f"{ADB_TIMEOUT}s",
-            "Retry Attempts": ADB_RETRY_ATTEMPTS
-        },
         "Image Recognition": {
             "Threshold": TEMPLATE_MATCHING_THRESHOLD,
             "Capture Delay": f"{IMAGE_CAPTURE_DELAY}s",
@@ -136,12 +116,8 @@ def load_from_environment():
     """Load configuration from environment variables if they exist"""
     import os
     
-    global ADB_PATH, TEMPLATE_MATCHING_THRESHOLD, LOG_LEVEL
-    
-    # Override with environment variables if they exist
-    if os.getenv("LD_TOOL_ADB_PATH"):
-        ADB_PATH = os.getenv("LD_TOOL_ADB_PATH")
-    
+    global TEMPLATE_MATCHING_THRESHOLD, LOG_LEVEL
+        
     if os.getenv("LD_TOOL_THRESHOLD"):
         try:
             TEMPLATE_MATCHING_THRESHOLD = float(os.getenv("LD_TOOL_THRESHOLD"))

@@ -1,3 +1,4 @@
+import threading
 import time
 
 from utils.AdbProcess import AdbProcess
@@ -39,14 +40,28 @@ class Recruitment:
             self.adb_process.tap(self.device_id, *pos)
             time.sleep(0.5)
 
-        # confirm_2
-        pos = self.detect.wait_until_found(self.device_id, "./images/recruitment/confirm_2.png")
-        if pos:
-            self.adb_process.tap(self.device_id, *pos)
-            time.sleep(0.5)
+        # --- chạy confirm_2 và back song song ---
+        stop_event = threading.Event()
 
-        # back
-        pos = self.detect.wait_until_found(self.device_id, "./images/always_check/back.png")
-        if pos:
-            self.adb_process.tap(self.device_id, *pos)
-        time.sleep(1)
+        def find_confirm_2():
+            pos = self.detect.wait_until_found(self.device_id, "./images/recruitment/confirm_2.png")
+            if pos and not stop_event.is_set():
+                stop_event.set()
+                self.adb_process.tap(self.device_id, *pos)
+                time.sleep(0.5)
+
+        def find_back():
+            pos = self.detect.wait_until_found(self.device_id, "./images/always_check/back.png")
+            if pos and not stop_event.is_set():
+                stop_event.set()
+                self.adb_process.tap(self.device_id, *pos)
+                time.sleep(1)
+
+        t1 = threading.Thread(target=find_confirm_2)
+        t2 = threading.Thread(target=find_back)
+
+        t1.start()
+        t2.start()
+
+        t1.join()
+        t2.join()

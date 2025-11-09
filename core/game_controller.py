@@ -31,10 +31,10 @@ def get_hwid():
         return None
 
 class GameController:
-    def __init__(self, adb_path="adb/adb.exe"):
+    def __init__(self):
         """Initialize game controller with business logic"""
         try:
-            self.adbProcess = AdbProcess(adb_path=adb_path)
+            self.adbProcess = AdbProcess()
             self.home_manager = HouseManager(adb_process=self.adbProcess)
             self.device_tasks = {}
             self.current_device = None
@@ -256,7 +256,7 @@ class GameController:
             farm = Farm(adb_process=adb_process, detect=detect)
             recruitment = Recruitment(adb_process=adb_process, detect=detect)
             no_action_counter = 0
-            
+            using_up = False
             while True:
                 try:
                     if self.device_paused.get(device, False):
@@ -341,12 +341,12 @@ class GameController:
 
                     # Farming
                     if tasks.get("farm"):
-                        farm_check = detect.check_object_exists_directory(img, "./images/farm/check")
                         farm.device_id = device
                         
-                        if farm_check is False:
-                            farm.perform_action_using_up()
-                            
+                        if using_up is True:
+                            if farm.perform_action_using_up():
+                                using_up = False
+
                         army_count = tasks.get("army_count")
                         next_resource = self.get_next_farm_type(device, tasks)
 
@@ -404,6 +404,7 @@ class GameController:
                                 time.sleep(wait_seconds)
                                 # CHECK TIME-BASED BLOCKING FIRST
                                 while self.is_within_blocked_hours():
+                                    using_up = True
                                     now_utc = datetime.now(timezone.utc)
                                     current_time = now_utc.strftime("%H:%M:%S UTC")
                                     logger.info(f"[{device}] ⏸️  Blocked time ({current_time}). Sleeping 5 minutes...")

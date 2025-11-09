@@ -10,12 +10,11 @@ class Farm:
         self.device_id = device_id
     
         """
-        Perform search farm action by detecting and tapping on the search icon.
-        This method is similar to perform_farm_action but specifically for searching farms.
-        Parameters:
-        resource (str): The type of resource to search for, e.g., "food", "wood", "stone", gold.
+        Check returns:
+        - True: if the action was performed successfully.
+        - False: if the action was not performed successfully.
         """
-    def perform_action_using_up(self):
+    def perform_action_using_up(self) -> bool:
         image_paths = {
             "bag": "./images/bag.png",
             "list": "./images/farm/list.png",
@@ -23,29 +22,28 @@ class Farm:
             "farm_8": "./images/farm/farm_8.png",
             "farm_24": "./images/farm/farm_24.png",
             "using": "./images/farm/using.png",
-            "close": "./images/always_check/close.png"
+            "close": "./images/always_check/close.png",
+            "confirmHas": "./images/confirmHas.png"
         }
+
         def tap_wait(image_key):
             coords = self.detect.wait_until_found(self.device_id, image_paths[image_key])
             if not coords:
                 return None
             self.adb_process.tap(self.device_id, *coords)
             return True
+
+        # Step 1: open bag
         if tap_wait("bag") is None:
-            if tap_wait("list") is None:
-                return
-            if tap_wait("bag") is None:
-                return
+            if tap_wait("list") is None or tap_wait("bag") is None:
+                return False
+
+        # Step 2: open up menu
         if tap_wait("up") is None:
-            return
+            return False
+
         stop_event = threading.Event()
-        def find_8():
-            if self.detect.wait_until_found(self.device_id, image_paths["farm_8"]):
-                if not stop_event.is_set():
-                    stop_event.set()
-                    for key in ["farm_8", "using", "close"]:
-                        if tap_wait(key) is None:
-                            return
+        success_flag = threading.Event()  # <-- will be set if success
 
         def find_24():
             if self.detect.wait_until_found(self.device_id, image_paths["farm_24"]):
@@ -55,15 +53,36 @@ class Farm:
                         if tap_wait(key) is None:
                             return
 
-        t1 = threading.Thread(target=find_8)
+                    stop_event_close_or_use = threading.Event()
+
+                    def find_close():
+                        if self.detect.wait_until_found(self.device_id, image_paths["close"]):
+                            if not stop_event_close_or_use.is_set():
+                                stop_event_close_or_use.set()
+                                tap_wait("close")
+                                success_flag.set()  # success
+
+                    def find_using():
+                        if self.detect.wait_until_found(self.device_id, image_paths["confirmHas"]):
+                            if not stop_event_close_or_use.is_set():
+                                stop_event_close_or_use.set()
+                                tap_wait("confirmHas")
+                                success_flag.set()  # success
+
+                    t_close = threading.Thread(target=find_close)
+                    t_using = threading.Thread(target=find_using)
+                    t_close.start()
+                    t_using.start()
+                    t_close.join()
+                    t_using.join()
+
         t2 = threading.Thread(target=find_24)
-
-        t1.start()
         t2.start()
+        t2.join()
 
-        t1.join()
-        t2.join()        
-        
+        # Return True if success_flag was set
+        return success_flag.is_set()
+            
         
     def perform_action_farm(self, resource="food", delay=0.8, farm_alliance: bool = False):
         """Perform search farm action by detecting and tapping on specific icons."""
@@ -144,7 +163,3 @@ class Farm:
 
         t1.join()
         t2.join()
-
-
-
-

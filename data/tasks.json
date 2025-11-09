@@ -12,7 +12,9 @@
     "built": false,
     "recruitment": false,
     "army_count": 4,
-    "global": false
+    "global": false,
+    "delay_min": 85,
+    "delay_max": 90
   },
   "emulator-5564": {
     "farm": true,
@@ -28,5 +30,22 @@
     "recruitment": false,
     "army_count": 1,
     "global": false
+  },
+  "emulator-5574": {
+    "farm": true,
+    "farm_alliance": false,
+    "explore": false,
+    "train": true,
+    "cave": false,
+    "food": true,
+    "wood": true,
+    "stone": false,
+    "gold": true,
+    "built": false,
+    "recruitment": false,
+    "army_count": 4,
+    "global": false,
+    "delay_min": 85,
+    "delay_max": 90
   }
 }

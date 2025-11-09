@@ -49,8 +49,8 @@ if __name__ == "__main__":
         logger.info("Configuration loaded successfully")
         
         # Import and create the app
-        from app import AdbApp
-        app = AdbApp(adb_path=config.ADB_PATH)
+        from app import App
+        app = App()
         logger.info("Application started successfully")
         app.mainloop()
         

@@ -1,11 +1,15 @@
 # -*- mode: python ; coding: utf-8 -*-
+from PyInstaller.utils.hooks import collect_data_files
+
+datas = [('images', 'images'), ('data', 'data')]
+datas += collect_data_files('uiautomator2')
 
 
 a = Analysis(
     ['main.py'],
     pathex=[],
     binaries=[],
-    datas=[('images', 'images'), ('adb', 'adb'), ('data', 'data')],
+    datas=datas,
     hiddenimports=[],
     hookspath=[],
     hooksconfig={},

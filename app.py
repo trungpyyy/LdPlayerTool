@@ -8,8 +8,8 @@ from core.game_controller import GameController
 # Get logger
 logger = logging.getLogger(__name__)
 
-class AdbApp(tk.Tk):
-    def __init__(self, adb_path="adb/adb.exe"):
+class App(tk.Tk):
+    def __init__(self):
         try:
             super().__init__()
             self.title(config.WINDOW_TITLE)
@@ -26,15 +26,15 @@ class AdbApp(tk.Tk):
             self.configure(bg=config.WINDOW_BACKGROUND)
             
             # Initialize game controller (business logic)
-            self.game_controller = GameController(adb_path=adb_path)
+            self.game_controller = GameController()
             
             # Initialize UI components
             self._init_ui()
             
-            logger.info("AdbApp initialized successfully")
+            logger.info("App initialized successfully")
             
         except Exception as e:
-            logger.error(f"Failed to initialize AdbApp: {e}")
+            logger.error(f"Failed to initialize App: {e}")
             logger.error(traceback.format_exc())
             messagebox.showerror("Initialization Error", f"Failed to start application: {e}")
             raise

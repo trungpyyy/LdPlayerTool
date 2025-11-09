@@ -209,7 +209,7 @@ class Detect:
             logger.error(traceback.format_exc())
             return None
 
-    def wait_until_found(self, device, template, threshold=0.9, timeout=10, time_delay=1.0):
+    def wait_until_found(self, device, template, threshold=0.9, timeout=10, time_delay=1.5):
         """
         Wait until the specified template is found on the screen.
         Uses exponential backoff and jitter to avoid robotic fixed intervals.
