@@ -3,31 +3,29 @@ import time
 from utils.AdbProcess import AdbProcess
 from utils.Detect import Detect
 
+
 class Farm:
     def __init__(self, adb_process: AdbProcess, detect: Detect, device_id=None):
         self.adb_process = adb_process
         self.detect = detect
         self.device_id = device_id
-    
-        """
-        Check returns:
-        - True: if the action was performed successfully.
-        - False: if the action was not performed successfully.
-        """
+
     def perform_action_using_up(self) -> bool:
         image_paths = {
-            "bag": "./images/bag.png",
-            "list": "./images/farm/list.png",
-            "up": "./images/farm/up.png",
-            "farm_8": "./images/farm/farm_8.png",
-            "farm_24": "./images/farm/farm_24.png",
-            "using": "./images/farm/using.png",
-            "close": "./images/always_check/close.png",
-            "confirmHas": "./images/confirmHas.png"
+            "bag": "./data/images/bag.png",
+            "list": "./data/images/farm/list.png",
+            "up": "./data/images/farm/up.png",
+            "farm_8": "./data/images/farm/farm_8.png",
+            "farm_24": "./data/images/farm/farm_24.png",
+            "using": "./data/images/farm/using.png",
+            "close": "./data/images/always_check/close.png",
+            "confirmHas": "./data/images/confirmHas.png",
         }
 
         def tap_wait(image_key):
-            coords = self.detect.wait_until_found(self.device_id, image_paths[image_key])
+            coords = self.detect.wait_until_found(
+                self.device_id, image_paths[image_key]
+            )
             if not coords:
                 return None
             self.adb_process.tap(self.device_id, *coords)
@@ -49,24 +47,29 @@ class Farm:
             if self.detect.wait_until_found(self.device_id, image_paths["farm_24"]):
                 if not stop_event.is_set():
                     stop_event.set()
-                    for key in ["farm_24", "using", "close"]:
+                    for key in ["farm_24", "using"]:
                         if tap_wait(key) is None:
                             return
 
                     stop_event_close_or_use = threading.Event()
 
                     def find_close():
-                        if self.detect.wait_until_found(self.device_id, image_paths["close"]):
+                        if self.detect.wait_until_found(
+                            self.device_id, image_paths["close"]
+                        ):
                             if not stop_event_close_or_use.is_set():
                                 stop_event_close_or_use.set()
                                 tap_wait("close")
                                 success_flag.set()  # success
 
                     def find_using():
-                        if self.detect.wait_until_found(self.device_id, image_paths["confirmHas"]):
+                        if self.detect.wait_until_found(
+                            self.device_id, image_paths["confirmHas"]
+                        ):
                             if not stop_event_close_or_use.is_set():
                                 stop_event_close_or_use.set()
                                 tap_wait("confirmHas")
+                                tap_wait("close")
                                 success_flag.set()  # success
 
                     t_close = threading.Thread(target=find_close)
@@ -82,26 +85,29 @@ class Farm:
 
         # Return True if success_flag was set
         return success_flag.is_set()
-            
-        
-    def perform_action_farm(self, resource="food", delay=0.8, farm_alliance: bool = False):
+
+    def perform_action_farm(
+        self, resource="food", delay=0.8, farm_alliance: bool = False
+    ):
         """Perform search farm action by detecting and tapping on specific icons."""
-        
+
         image_paths = {
-            "home": "./images/home.png",
-            "search": "./images/search.png",
-            "resource": f"./images/farm/{resource}.png",
-            "searching": "./images/searching.png",
-            "gather_btn": "./images/farm/GatherButton.png",
-            "matching": "./images/matching.png",
-            "resource_gather_btn": "./images/resource_gather_button.png",
-            "matched": "./images/matched.png",
-            "noAlliance": "./images/farm/noAlliance.png",
-            "goback": "images/goback.png"
+            "home": "./data/images/home.png",
+            "search": "./data/images/search.png",
+            "resource": f"./data/images/farm/{resource}.png",
+            "searching": "./data/images/searching.png",
+            "gather_btn": "./data/images/farm/GatherButton.png",
+            "matching": "./data/images/matching.png",
+            "resource_gather_btn": "./data/images/resource_gather_button.png",
+            "matched": "./data/images/matched.png",
+            "noAlliance": "./data/images/farm/noAlliance.png",
+            "goback": "data/images/goback.png",
         }
 
         def tap_wait(image_key):
-            coords = self.detect.wait_until_found(self.device_id, image_paths[image_key])
+            coords = self.detect.wait_until_found(
+                self.device_id, image_paths[image_key]
+            )
             if not coords:
                 return None
             if image_key == "matching":
@@ -110,19 +116,24 @@ class Farm:
                 self.adb_process.tap(self.device_id, *coords)
             time.sleep(delay)
             return True
+
         if tap_wait("home") is None:
             return
-        
+
         for key in ["search", "resource", "searching"]:
             if tap_wait(key) is None:
                 return
-            
+
         if farm_alliance is False:
             time.sleep(2)
-            position = self.detect.wait_until_found(self.device_id, image_paths["noAlliance"], timeout=5)
+            position = self.detect.wait_until_found(
+                self.device_id, image_paths["noAlliance"], timeout=5
+            )
             if position is None:
                 while True:
-                    if self.detect.wait_until_found(self.device_id, image_paths["noAlliance"], timeout=6):
+                    if self.detect.wait_until_found(
+                        self.device_id, image_paths["noAlliance"], timeout=6
+                    ):
                         break
                     for key in ["search", "resource", "searching"]:
                         if tap_wait(key) is None:
@@ -141,19 +152,25 @@ class Farm:
                     self.adb_process.tap(self.device_id, 640, 360)
                     time.sleep(delay)
                     tap_wait("goback")
-                    self.detect.wait_until_found(self.device_id, "./images/home.png")
+                    self.detect.wait_until_found(self.device_id, "./data/images/home.png")
 
         def find_gather_btn():
-            if self.detect.wait_until_found(self.device_id, image_paths["resource_gather_btn"]):
+            if self.detect.wait_until_found(
+                self.device_id, image_paths["resource_gather_btn"]
+            ):
                 if not stop_event.is_set():
                     stop_event.set()
                     tap_wait("resource_gather_btn")
-                    coords = self.detect.wait_until_found(self.device_id, "./images/farm/rm_farm.png", timeout=3)
+                    coords = self.detect.wait_until_found(
+                        self.device_id, "./data/images/farm/rm_farm.png", timeout=3
+                    )
                     if coords is not None:
                         self.adb_process.tap(self.device_id, *coords)
                     if tap_wait("matched") is not None:
                         tap_wait("goback")
-                        self.detect.wait_until_found(self.device_id, "./images/home.png")
+                        self.detect.wait_until_found(
+                            self.device_id, "./data/images/home.png"
+                        )
 
         t1 = threading.Thread(target=find_matching)
         t2 = threading.Thread(target=find_gather_btn)

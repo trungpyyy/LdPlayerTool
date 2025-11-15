@@ -151,8 +151,22 @@ class GameController:
             if device not in self.device_paused:
                 self.device_paused[device] = True
             
-            # Return saved tasks for the selected device, or empty dict
-            return self.device_tasks.get(device, {})
+            # Get saved tasks for the selected device, or empty dict
+            saved_tasks = self.device_tasks.get(device, {})
+            
+            # Ensure required fields exist with default values
+            if "using_up" not in saved_tasks:
+                saved_tasks["using_up"] = False
+            if "wait_until" not in saved_tasks:
+                saved_tasks["wait_until"] = None
+            if "last_wait_duration" not in saved_tasks:
+                saved_tasks["last_wait_duration"] = 0
+            
+            # Save initialized tasks back
+            self.device_tasks[device] = saved_tasks
+            self._save_tasks_to_file()
+            
+            return saved_tasks
             
         except Exception as e:
             logger.error(f"Failed to select device: {e}")
@@ -172,6 +186,23 @@ class GameController:
     def update_device_tasks(self, device, tasks):
         """Update tasks for a device and start/manage threads"""
         try:
+            # Get existing tasks to preserve internal state fields
+            existing_tasks = self.device_tasks.get(device, {})
+            
+            # Preserve internal state fields that shouldn't be overwritten by UI
+            preserved_fields = ["using_up", "wait_until", "last_wait_duration"]
+            for field in preserved_fields:
+                if field in existing_tasks and field not in tasks:
+                    tasks[field] = existing_tasks[field]
+            
+            # Ensure required fields exist with default values
+            if "using_up" not in tasks:
+                tasks["using_up"] = False
+            if "wait_until" not in tasks:
+                tasks["wait_until"] = None
+            if "last_wait_duration" not in tasks:
+                tasks["last_wait_duration"] = 0
+                
             self.device_tasks[device] = tasks
             # Persist tasks change
             self._save_tasks_to_file()
@@ -260,9 +291,17 @@ class GameController:
             recruitment = Recruitment(adb_process=adb_process, detect=detect)
             no_action_counter = 0
             
-            # Load using_up from persisted tasks
+            # Load persisted tasks and ensure defaults
             tasks = self.device_tasks[device]
             using_up = tasks.get("using_up", False)
+            
+            # Ensure all required fields exist
+            if "using_up" not in tasks:
+                tasks["using_up"] = False
+            if "wait_until" not in tasks:
+                tasks["wait_until"] = None
+            if "last_wait_duration" not in tasks:
+                tasks["last_wait_duration"] = 0
             
             # Check if we need to resume waiting from a previous session
             wait_until = tasks.get("wait_until")
@@ -293,27 +332,27 @@ class GameController:
                         continue
                     tasks = self.device_tasks[device]     
                     
-                    check_home = detect.check_object_exists(img, "./images/home.png")
+                    check_home = detect.check_object_exists(img, "./data/images/home.png")
                     if not check_home:
                         # Check for disconnection
-                        disconnected_pos = detect.find_object_position(img, "./images/disconnected.png")
+                        disconnected_pos = detect.find_object_position(img, "./data/images/disconnected.png")
                         if disconnected_pos:
                             adb_process.tap(device, 638, 471)
-                            detect.wait_until_found(device, "./images/home.png", timeout=100)
+                            detect.wait_until_found(device, "./data/images/home.png", timeout=100)
                             time.sleep(0.5 * random.uniform(0.7, 1.4))
                             continue
                            
                         # Always check
-                        pos = detect.find_object_directory(img, "./images/always_check")
+                        pos = detect.find_object_directory(img, "./data/images/always_check")
                         if pos:
                             adb_process.tap(device, *pos)
                             time.sleep(0.5 * random.uniform(0.7, 1.4))
                             continue
                             
-                        goback_pos = detect.find_object_position(img, "./images/goback.png")
+                        goback_pos = detect.find_object_position(img, "./data/images/goback.png")
                         if goback_pos:
                             adb_process.tap(device, *goback_pos)
-                            detect.wait_until_found(device, "./images/home.png")
+                            detect.wait_until_found(device, "./data/images/home.png")
                             time.sleep(0.5 * random.uniform(0.7, 1.4))
                             continue
                             
@@ -328,7 +367,7 @@ class GameController:
                     if tasks.get("explore") or tasks.get("cave"):
                         explorer.houses = houses
                         explorer.device_id = device
-                        if detect.check_object_exists_directory(img, "./images/explore_check"):
+                        if detect.check_object_exists_directory(img, "./data/images/explore_check"):
                             if tasks.get("explore"):
                                 explorer.perform_action_sequence()
                                 executed_any = True
@@ -338,7 +377,7 @@ class GameController:
                                 executed_any = True
                                 continue
                     # Dismiss helper popups if present
-                    helper_check = detect.find_object_directory(img, "./images/helpers_check")
+                    helper_check = detect.find_object_directory(img, "./data/images/helpers_check")
                     if helper_check:
                         adb_process.tap(device, *helper_check)
                     
@@ -346,7 +385,7 @@ class GameController:
                     if tasks.get("recruitment"):
                         recruitment.houses = houses
                         recruitment.device_id = device
-                        requirement_pos = detect.find_object_directory(img, "./images/recruitment/check")
+                        requirement_pos = detect.find_object_directory(img, "./data/images/recruitment/check")
                         if requirement_pos:
                             recruitment.perform_action_requirement(img)
                             executed_any = True
@@ -378,11 +417,11 @@ class GameController:
                         if not next_resource:
                             pass
                         else:
-                            army_pos_1 = detect.find_object_position(img, "./images/armies/army_1.png")
-                            army_pos_2 = detect.find_object_position(img, "./images/armies/army_2.png")
-                            army_pos_3 = detect.find_object_position(img, "./images/armies/army_3.png")
-                            army_pos_4 = detect.find_object_position(img, "./images/armies/army_4.png")
-                            army_pos_5 = detect.find_object_position(img, "./images/armies/army_5.png")
+                            army_pos_1 = detect.find_object_position(img, "./data/images/armies/army_1.png")
+                            army_pos_2 = detect.find_object_position(img, "./data/images/armies/army_2.png")
+                            army_pos_3 = detect.find_object_position(img, "./data/images/armies/army_3.png")
+                            army_pos_4 = detect.find_object_position(img, "./data/images/armies/army_4.png")
+                            army_pos_5 = detect.find_object_position(img, "./data/images/armies/army_5.png")
                             
                             if army_pos_1 is None and army_count == 1:
                                 farm.perform_action_farm(next_resource, farm_alliance=tasks.get("farm_alliance"))
@@ -402,7 +441,7 @@ class GameController:
                             else:
                                 pass
                                 
-                    detect.wait_until_found(device, "./images/home.png")
+                    detect.wait_until_found(device, "./data/images/home.png")
                     
                     # Decide sleep and no-action policy based on explore/cave
                     if tasks.get("cave"):

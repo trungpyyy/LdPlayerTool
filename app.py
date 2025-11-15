@@ -19,7 +19,7 @@ class App(tk.Tk):
             
             # Try to set icon, but don't crash if it fails
             try:
-                self.iconbitmap("./images/icons/favicon.ico")
+                self.iconbitmap("./data/images/icons/favicon.ico")
             except Exception as e:
                 logger.warning(f"Could not load icon: {e}")
             

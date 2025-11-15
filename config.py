@@ -32,7 +32,7 @@ MAX_LOG_ENTRIES = 1000
 # ==================== LOGGING SETTINGS ====================
 LOG_LEVEL = "INFO"  # DEBUG, INFO, WARNING, ERROR, OFF
 LOG_FORMAT = "%(asctime)s - %(levelname)s - %(message)s"
-LOG_DIRECTORY = "logs"
+LOG_DIRECTORY = "data/logs"
 LOG_FILENAME_PREFIX = "ld_tool"
 
 # ==================== ERROR HANDLING SETTINGS ====================
@@ -53,10 +53,10 @@ DEVICE_RECONNECT_ATTEMPTS = 3
 # ==================== GAME-SPECIFIC SETTINGS ====================
 # Rise of Kingdoms specific coordinates and settings
 GAME_DISCONNECT_BUTTON = (638, 471)
-GAME_ALWAYS_CHECK_DIRECTORY = "./images/always_check"
-GAME_EXPLORE_CHECK_DIRECTORY = "./images/explore_check"
-GAME_ALL_ARMIES_IMAGE = "./images/AllArmies.png"
-GAME_DISCONNECTED_IMAGE = "./images/disconnected.png"
+GAME_ALWAYS_CHECK_DIRECTORY = "./data/images/always_check"
+GAME_EXPLORE_CHECK_DIRECTORY = "./data/images/explore_check"
+GAME_ALL_ARMIES_IMAGE = "./data/images/AllArmies.png"
+GAME_DISCONNECTED_IMAGE = "./data/images/disconnected.png"
 
 # ==================== ADVANCED SETTINGS ====================
 # Performance settings

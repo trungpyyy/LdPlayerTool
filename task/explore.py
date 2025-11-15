@@ -5,17 +5,17 @@ from utils.Detect import Detect
 import logging
 logger = logging.getLogger(__name__)
 ACTION_IMAGES = [
-    "./images/dotham_1.png",
-    "./images/dotham_2.png",
-    "./images/dotham_3.png",
-    "./images/send.png",
-    "./images/goback.png"
+    "./data/images/dotham_1.png",
+    "./data/images/dotham_2.png",
+    "./data/images/dotham_3.png",
+    "./data/images/send.png",
+    "./data/images/goback.png"
 ]
 
 ACTION_IMAGES_CAVE_PROBE = [
-    "./images/cave_probe_4.png",
-    "./images/send.png",
-    "./images/goback.png"
+    "./data/images/cave_probe_4.png",
+    "./data/images/send.png",
+    "./data/images/goback.png"
 ]
 
 class Explore:
@@ -72,7 +72,7 @@ class Explore:
             return
         time.sleep(0.5)
 
-        cave_probe_pos = self.detect.wait_until_found(self.device_id, "./images/dotham_1.png", time_delay=1)
+        cave_probe_pos = self.detect.wait_until_found(self.device_id, "./data/images/dotham_1.png", time_delay=1)
         if cave_probe_pos:
             self.adb_process.tap(self.device_id, *cave_probe_pos)
         else:

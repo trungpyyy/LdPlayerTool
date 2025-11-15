@@ -154,7 +154,7 @@ ld_tool/
 │   ├── explore.py       # Exploration automation
 │   ├── train.py         # Training automation
 │   └── requirement.py   # Recruitment automation
-├── images/               # Template images for recognition
+├── data/images/               # Template images for recognition
 └── logs/                 # Log files (created automatically)
 ```
 
@@ -173,7 +173,7 @@ ld_tool/
 
 3. **Image recognition not working**
    - Adjust `TEMPLATE_MATCHING_THRESHOLD` in config
-   - Verify template images exist in `images/` folder
+   - Verify template images exist in `data/images/` folder
    - Check device screen resolution compatibility
 
 4. **Tasks not executing**

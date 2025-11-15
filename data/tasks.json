@@ -14,7 +14,10 @@
     "army_count": 5,
     "global": false,
     "delay_min": 90,
-    "delay_max": 100
+    "delay_max": 100,
+    "wait_until": 1763224914.3368716,
+    "last_wait_duration": 93,
+    "using_up": false
   },
   "emulator-5564": {
     "farm": true,
@@ -31,7 +34,10 @@
     "army_count": 4,
     "global": true,
     "delay_min": 120,
-    "delay_max": 130
+    "delay_max": 130,
+    "wait_until": 1763226795.2894557,
+    "last_wait_duration": 120,
+    "using_up": false
   },
   "emulator-5574": {
     "farm": true,
@@ -49,39 +55,5 @@
     "global": false,
     "delay_min": 120,
     "delay_max": 130
-  },
-  "emulator-5556": {
-    "farm": true,
-    "farm_alliance": true,
-    "explore": false,
-    "train": true,
-    "cave": false,
-    "food": true,
-    "wood": true,
-    "stone": false,
-    "gold": false,
-    "built": false,
-    "recruitment": true,
-    "army_count": 5,
-    "global": true,
-    "delay_min": 80,
-    "delay_max": 90
-  },
-  "emulator-5558": {
-    "farm": true,
-    "farm_alliance": true,
-    "explore": false,
-    "train": true,
-    "cave": false,
-    "food": true,
-    "wood": true,
-    "stone": false,
-    "gold": false,
-    "built": false,
-    "recruitment": true,
-    "army_count": 5,
-    "global": false,
-    "delay_min": 80,
-    "delay_max": 90
   }
 }
