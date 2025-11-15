@@ -12,8 +12,6 @@ from task.explore import Explore
 from task.farm import Farm
 from task.requirement import Recruitment
 import requests
-import subprocess
-import hashlib
 import json
 import os
 import random
@@ -21,14 +19,6 @@ import time
 
 logger = logging.getLogger(__name__)
 
-def get_hwid():
-    try:
-        # Lấy BIOS UUID (ổn định hơn so với IP)
-        cmd = "wmic csproduct get uuid"
-        uuid = subprocess.check_output(cmd, shell=True).decode().split("\n")[1].strip()
-        return hashlib.sha256(uuid.encode()).hexdigest()
-    except Exception:
-        return None
 
 class GameController:
     def __init__(self):
@@ -516,15 +506,16 @@ class GameController:
             if device in self.device_threads:
                 del self.device_threads[device]
                 
+                
     def stop_all(self):
         """Stop all device tasks and threads"""
         try:
             for device in list(self.device_threads.keys()):
                 self.device_paused[device] = True
-            
+
             # Wait a moment to let threads notice the pause
             time.sleep(2)
-            
+
             self.device_threads.clear()
             self.adbProcess.disconnect_all_devices()
         except Exception as e:
