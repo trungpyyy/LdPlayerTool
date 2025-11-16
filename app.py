@@ -179,14 +179,28 @@ class App(tk.Tk):
     def open_house_manager(self):
         """Open house manager with error handling"""
         try:
-            current_device = self.game_controller.get_current_device()
-            if not current_device:
+            display_name = self.device_combo.get()
+            if not display_name:
                 self.log_message("No device selected for house management", "WARNING")
                 messagebox.showwarning("Warning", "Please select a device first")
                 return
-                
-            self.log_message(f"Opening house manager for device: {current_device}")
+            
+            # Convert display name to device ID
+            device_id = self.device_id_map.get(display_name)
+            if not device_id:
+                self.log_message(f"Could not find device ID for: {display_name}", "ERROR")
+                return
+            
+            self.log_message(f"Opening house manager for device: {display_name} ({device_id})")
+            
+            # Temporarily set current device for house manager
+            old_device = self.game_controller.current_device
+            self.game_controller.current_device = device_id
+            
             self.game_controller.open_house_manager()
+            
+            # Restore original device
+            self.game_controller.current_device = old_device
             
         except Exception as e:
             error_msg = f"Failed to open house manager: {e}"
@@ -201,23 +215,30 @@ class App(tk.Tk):
             result = self.game_controller.refresh_devices()
             
             if result["success"]:
-                devices = result["devices"]
-                if devices:
+                devices_data = result["devices"]
+                if devices_data:
+                    # Extract display names for combobox and map to device IDs
+                    # devices_data = [{"id": "127.0.0.1:5555", "display_name": "1"}, ...]
+                    self.device_id_map = {d["display_name"]: d["id"] for d in devices_data}
+                    display_names = [d["display_name"] for d in devices_data]
+                    
                     # Preserve current selection if still available
-                    previous_device = self.device_combo.get()
-                    self.device_combo['values'] = devices
+                    previous_display = self.device_combo.get()
+                    previous_device_id = self.device_id_map.get(previous_display)
+                    
+                    self.device_combo['values'] = display_names
 
-                    if previous_device and previous_device in devices:
+                    if previous_display and previous_display in display_names:
                         # Keep existing selection; do not trigger task reload
-                        self.device_combo.set(previous_device)
+                        self.device_combo.set(previous_display)
                         selection_changed = False
                         # Reload saved tasks for current device into UI
-                        saved = self.game_controller.get_tasks_for_device(previous_device)
+                        saved = self.game_controller.get_tasks_for_device(previous_device_id)
                         if saved:
                             for task, var in self.tasks.items():
                                 var.set(saved.get(task, var.get()))
                             # Also update pause button state
-                            is_paused = self.game_controller.is_device_paused(previous_device)
+                            is_paused = self.game_controller.is_device_paused(previous_device_id)
                             if is_paused:
                                 self.pause_button.config(text="▶️ Bắt đầu")
                             else:
@@ -227,8 +248,8 @@ class App(tk.Tk):
                         self.device_combo.current(0)
                         selection_changed = True
 
-                    self.status_label.config(text=f"✔ Found {len(devices)} device(s).", fg="green")
-                    self.log_message(f"Found {len(devices)} device(s): {', '.join(devices)}")
+                    self.status_label.config(text=f"✔ Found {len(display_names)} device(s).", fg="green")
+                    self.log_message(f"Found {len(display_names)} device(s): {', '.join(display_names)}")
 
                     # Only update controller/UI when the selection actually changed
                     if selection_changed:
@@ -236,11 +257,13 @@ class App(tk.Tk):
                 else:
                     self.device_combo['values'] = []
                     self.device_combo.set("")
+                    self.device_id_map = {}
                     self.status_label.config(text="⚠️ No valid devices found.", fg="red")
                     self.log_message("No valid devices found", "WARNING")
             else:
                 self.device_combo['values'] = []
                 self.device_combo.set("")
+                self.device_id_map = {}
                 self.status_label.config(text="❌ Error refreshing devices", fg="red")
                 if result.get("show_error", True):
                     messagebox.showerror("Error", result["message"])
@@ -255,19 +278,35 @@ class App(tk.Tk):
     def toggle_pause(self):
         """Toggle pause state with error handling"""
         try:
-            current_device = self.game_controller.get_current_device()
-            if not current_device:
+            display_name = self.device_combo.get()
+            if not display_name:
                 self.log_message("No device selected for pause toggle", "WARNING")
                 return
+            
+            # Convert display name to device ID
+            if not hasattr(self, 'device_id_map'):
+                self.device_id_map = {}
                 
+            device_id = self.device_id_map.get(display_name)
+            if not device_id:
+                self.log_message(f"Could not find device ID for: {display_name}", "ERROR")
+                return
+            
+            # Temporarily set current device for toggle
+            old_device = self.game_controller.current_device
+            self.game_controller.current_device = device_id
+            
             is_paused = self.game_controller.toggle_pause()
+            
+            # Restore original device (though it should be the same)
+            self.game_controller.current_device = old_device
             
             if is_paused:
                 self.pause_button.config(text="▶️ Bắt đầu")
-                self.log_message(f"Paused tasks for device: {current_device}")
+                self.log_message(f"Paused tasks for device: {display_name} ({device_id})")
             else:
                 self.pause_button.config(text="⏸ Tạm dừng")
-                self.log_message(f"Resumed tasks for device: {current_device}")
+                self.log_message(f"Resumed tasks for device: {display_name} ({device_id})")
                 self.on_task_changed()
                 
         except Exception as e:
@@ -278,25 +317,36 @@ class App(tk.Tk):
     def on_device_selected(self, event=None):
         """Handle device selection with error handling"""
         try:
-            device = self.device_combo.get()
-            if device:
-                self.log_message(f"Device selected: {device}")
+            display_name = self.device_combo.get()
+            if not display_name:
+                return
+            
+            # Convert display name to actual device ID
+            if not hasattr(self, 'device_id_map'):
+                self.device_id_map = {}
+            
+            device_id = self.device_id_map.get(display_name)
+            if not device_id:
+                self.log_message(f"Could not find device ID for: {display_name}", "ERROR")
+                return
+            
+            self.log_message(f"Device selected: {display_name} ({device_id})")
+            
+            # Save current tasks and load tasks for selected device
+            current_tasks = {task: var.get() for task, var in self.tasks.items()}
+            loaded_tasks = self.game_controller.select_device(device_id, current_tasks)
+            
+            # Update UI with loaded tasks
+            for task, var in self.tasks.items():
+                var.set(loaded_tasks.get(task, var.get()))
                 
-                # Save current tasks and load tasks for selected device
-                current_tasks = {task: var.get() for task, var in self.tasks.items()}
-                loaded_tasks = self.game_controller.select_device(device, current_tasks)
+            # Update pause button
+            is_paused = self.game_controller.is_device_paused(device_id)
+            if is_paused:
+                self.pause_button.config(text="▶️ Bắt đầu")
+            else:
+                self.pause_button.config(text="⏸ Tạm dừng")
                 
-                # Update UI with loaded tasks
-                for task, var in self.tasks.items():
-                    var.set(loaded_tasks.get(task, var.get()))
-                    
-                # Update pause button
-                is_paused = self.game_controller.is_device_paused(device)
-                if is_paused:
-                    self.pause_button.config(text="▶️ Bắt đầu")
-                else:
-                    self.pause_button.config(text="⏸ Tạm dừng")
-                    
         except Exception as e:
             error_msg = f"Failed to handle device selection: {e}"
             self.log_message(error_msg, "ERROR")
@@ -305,34 +355,80 @@ class App(tk.Tk):
     def on_task_changed(self, event=None):
         """Handle task changes with error handling"""
         try:
-            current_device = self.game_controller.get_current_device()
-            if current_device:
-                # Validate delay values
-                delay_min = self.tasks["delay_min"].get()
-                delay_max = self.tasks["delay_max"].get()
+            display_name = self.device_combo.get()
+            if not display_name:
+                return
+            
+            # Convert display name to device ID
+            if not hasattr(self, 'device_id_map'):
+                self.device_id_map = {}
                 
-                if delay_min > delay_max:
-                    messagebox.showwarning("Cảnh báo", "Thời gian tối thiểu không được lớn hơn thời gian tối đa!")
-                    self.tasks["delay_min"].set(delay_max)
-                    return
+            device_id = self.device_id_map.get(display_name)
+            if not device_id:
+                self.log_message(f"Could not find device ID for: {display_name}", "ERROR")
+                return
+            
+            # Validate delay values
+            delay_min = self.tasks["delay_min"].get()
+            delay_max = self.tasks["delay_max"].get()
+            
+            if delay_min > delay_max:
+                messagebox.showwarning("Cảnh báo", "Thời gian tối thiểu không được lớn hơn thời gian tối đa!")
+                self.tasks["delay_min"].set(delay_max)
+                return
+            
+            # Get current task states
+            current_tasks = {task: var.get() for task, var in self.tasks.items()}
+            
+            # Update game controller with new tasks
+            self.game_controller.update_device_tasks(device_id, current_tasks)
+            
+            # Log task changes
+            active_tasks = [task for task, var in self.tasks.items() if isinstance(var.get(), bool) and var.get()]
+            if active_tasks:
+                self.log_message(f"Tasks activated for {display_name} ({device_id}): {', '.join(active_tasks)}")
+            else:
+                self.log_message(f"No active tasks for {display_name} ({device_id})")
                 
-                # Get current task states
-                current_tasks = {task: var.get() for task, var in self.tasks.items()}
-                
-                # Update game controller with new tasks
-                self.game_controller.update_device_tasks(current_device, current_tasks)
-                
-                # Log task changes
-                active_tasks = [task for task, var in self.tasks.items() if isinstance(var.get(), bool) and var.get()]
-                if active_tasks:
-                    self.log_message(f"Tasks activated for {current_device}: {', '.join(active_tasks)}")
-                else:
-                    self.log_message(f"No active tasks for {current_device}")
-                    
         except Exception as e:
             error_msg = f"Failed to handle task change: {e}"
             self.log_message(error_msg, "ERROR")
             logger.error(traceback.format_exc())
+
+    def open_house_manager(self):
+        """Open house manager with error handling"""
+        try:
+            display_name = self.device_combo.get()
+            if not display_name:
+                self.log_message("No device selected for house management", "WARNING")
+                messagebox.showwarning("Warning", "Please select a device first")
+                return
+            
+            # Convert display name to device ID
+            if not hasattr(self, 'device_id_map'):
+                self.device_id_map = {}
+                
+            device_id = self.device_id_map.get(display_name)
+            if not device_id:
+                self.log_message(f"Could not find device ID for: {display_name}", "ERROR")
+                return
+            
+            self.log_message(f"Opening house manager for device: {display_name} ({device_id})")
+            
+            # Temporarily set current device for house manager
+            old_device = self.game_controller.current_device
+            self.game_controller.current_device = device_id
+            
+            self.game_controller.open_house_manager()
+            
+            # Restore original device
+            self.game_controller.current_device = old_device
+            
+        except Exception as e:
+            error_msg = f"Failed to open house manager: {e}"
+            self.log_message(error_msg, "ERROR")
+            logger.error(traceback.format_exc())
+            messagebox.showerror("Error", error_msg)
             
     def on_close(self):
         """Handle window close event (clicking X button)"""

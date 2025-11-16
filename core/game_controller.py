@@ -11,11 +11,13 @@ from task.train import TroopTrainer
 from task.explore import Explore
 from task.farm import Farm
 from task.requirement import Recruitment
+from utils.InstanceUtils import InstanceUtils
 import requests
 import json
 import os
 import random
-import time
+import re
+from collections import defaultdict
 
 logger = logging.getLogger(__name__)
 
@@ -32,10 +34,13 @@ class GameController:
             self.device_paused = {}
             self.farm_priority = {}
             self.current_farm_index = {}
+            # BlueStacks instance mapping
+            self.bluestacks_instances = {}
+            self._load_bluestacks_instances()
             # Persisted tasks file
             self.tasks_state_file = os.path.join("data", "tasks.json")
             self._load_tasks_from_file()
-            # THÊM: Lock để tránh nhiều device login cùng lúc
+            # Lock để tránh nhiều device login cùng lúc
             self.login_lock = threading.Lock()
             self.last_login_time = 0
             self.min_login_delay = random.randint(180, 300)
@@ -50,6 +55,52 @@ class GameController:
         except Exception as e:
             logger.error(f"Failed to initialize GameController: {e}")
             raise
+
+    def _load_bluestacks_instances(self):
+        """Load BlueStacks instances from config file"""
+        try:
+            config_path = r"C:\ProgramData\BlueStacks_msi5\bluestacks.conf"
+            
+            if not os.path.exists(config_path):
+                logger.warning("BlueStacks config file not found")
+                return
+            
+            instances = defaultdict(lambda: {
+                "adb_port": None,
+                "display_name": None
+            })
+            
+            with open(config_path, "r", encoding="utf-8") as f:
+                for line in f:
+                    m = re.search(r'bst\.instance\.([^.]+)\.([^=]+)="?([^"]*)"?', line)
+                    if m:
+                        inst, key, value = m.groups()
+                        
+                        if key == "adb_port":
+                            instances[inst]["adb_port"] = value
+                        elif key == "display_name":
+                            instances[inst]["display_name"] = value
+            
+            # Build mapping: adb_device -> instance info
+            for inst, data in instances.items():
+                if data["adb_port"] and data["display_name"]:
+                    adb_device = f"127.0.0.1:{data['adb_port']}"
+                    self.bluestacks_instances[adb_device] = {
+                        "instance": inst,
+                        "display_name": data["display_name"],
+                        "adb_port": data["adb_port"]
+                    }
+            
+            logger.info(f"Loaded {len(self.bluestacks_instances)} BlueStacks instances")
+            
+        except Exception as e:
+            logger.error(f"Failed to load BlueStacks instances: {e}")
+
+    def get_device_display_name(self, device):
+        """Get display name for device"""
+        if device in self.bluestacks_instances:
+            return f"{self.bluestacks_instances[device]['display_name']} ({device})"
+        return device
 
     def _default_log(self, message, level="INFO"):
         """Default logging callback if no UI callback provided"""
@@ -71,21 +122,32 @@ class GameController:
     def refresh_devices(self):
         """Refresh connected devices and return result"""
         try:
+            # Reload BlueStacks instances
+            self._load_bluestacks_instances()
+            
             # Reload saved tasks from disk so UI can reflect defaults on refresh
             self._load_tasks_from_file()
-            devices = self.adbProcess.get_connected_devices()
             
-            if not devices:
-                return {"success": True, "devices": [], "message": "No devices found"}
+            # Use BlueStacks instances directly instead of ADB connected devices
+            if not self.bluestacks_instances:
+                return {"success": True, "devices": [], "message": "No BlueStacks instances found"}
             
-            # Filter out localhost devices
-            if config.FILTER_LOCALHOST_DEVICES:
-                devices = [d for d in devices if not any(pattern in d for pattern in config.LOCALHOST_PATTERNS)]
+            # Build device list from BlueStacks instances
+            devices_with_names = []
+            for device_id, info in self.bluestacks_instances.items():
+                devices_with_names.append({
+                    "id": device_id,  # 127.0.0.1:5555
+                    "display_name": info['display_name']  # "1", "2", etc.
+                })
+            
+            # Sort by display_name for consistent ordering
+            devices_with_names.sort(key=lambda x: x['display_name'])
                 
-            if not devices:
-                return {"success": True, "devices": [], "message": "No valid devices found (filtered out localhost)"}
-                
-            return {"success": True, "devices": devices, "message": f"Found {len(devices)} device(s)"}
+            return {
+                "success": True, 
+                "devices": devices_with_names, 
+                "message": f"Found {len(devices_with_names)} BlueStacks instance(s)"
+            }
             
         except requests.exceptions.ConnectionError:
             return {"success": False, "message": "❌ Failed to connect to server (connection error).", "show_error": True}
@@ -264,15 +326,20 @@ class GameController:
             time.sleep(post_login_delay)
     
     def is_within_blocked_hours(self):
-        """Check if current time is within blocked hours (8:00-14:00 UTC)"""
+        """Check if current time is within blocked hours (8:00-15:00 UTC)"""
         now_utc = datetime.now(timezone.utc)
         current_hour = now_utc.hour
         return 8 <= current_hour < 15
     
+    def _get_instance_info(self, device):
+        """Get BlueStacks instance info for device"""
+        if device in self.bluestacks_instances:
+            return self.bluestacks_instances[device]
+        return None
+    
     def run_device_tasks(self, device):
         """Run device tasks with comprehensive error handling"""
         try:
-            
             adb_process = AdbProcess(adb_path="adb/adb.exe")
             detect = Detect(adb=adb_process)
             train = TroopTrainer(adb_process=adb_process, detect=detect, device=device)
@@ -331,7 +398,7 @@ class GameController:
                             detect.wait_until_found(device, "./data/images/home.png", timeout=100)
                             time.sleep(0.5 * random.uniform(0.7, 1.4))
                             continue
-                           
+                        
                         # Always check
                         pos = detect.find_object_directory(img, "./data/images/always_check")
                         if pos:
@@ -387,7 +454,6 @@ class GameController:
                         check_existed = train.auto_train_units(img)
                         if check_existed:
                             executed_any = True
-                        
 
                     # Farming
                     if tasks.get("farm"):
@@ -445,46 +511,107 @@ class GameController:
                             # Fast retry when no actions executed
                             no_action_counter += 1
                             if no_action_counter >= 2:
-                                
-                                # LOGOUT: Đóng app
-                                adb_process.close_app(device, tasks.get("global"))
-                                
-                                # CHỜ 20-30 PHÚT
-                                delay_min = tasks.get("delay_min", 85)
-                                delay_max = tasks.get("delay_max", 90)
-                                wait_minutes = random.randint(delay_min, delay_max)
-                                wait_seconds = wait_minutes * 60
-                                
-                                # Calculate and save wait_until timestamp
-                                wait_until_timestamp = time.time() + wait_seconds
-                                tasks["wait_until"] = wait_until_timestamp
-                                tasks["last_wait_duration"] = wait_minutes
-                                self.device_tasks[device] = tasks
-                                self._save_tasks_to_file()
-                                
-                                logger.info(f"[{device}] 😴 No tasks available. Waiting {wait_minutes} minutes before retry...")
-                                time.sleep(wait_seconds)
-                                
-                                # Clear wait_until after completing wait
-                                tasks["wait_until"] = None
-                                self.device_tasks[device] = tasks
-                                self._save_tasks_to_file()
-                                
-                                # CHECK TIME-BASED BLOCKING FIRST
-                                while self.is_within_blocked_hours():
-                                    using_up = True
-                                    # Save using_up state back to tasks
-                                    tasks["using_up"] = using_up
+                                try:
+                                    # LOGOUT: Đóng app
+                                    adb_process.close_app(device, tasks.get("global"))
+                                    
+                                    # CHỜ delay
+                                    delay_min = tasks.get("delay_min", 85)
+                                    delay_max = tasks.get("delay_max", 90)
+                                    wait_minutes = random.randint(delay_min, delay_max)
+                                    wait_seconds = wait_minutes * 60
+                                    
+                                    # Calculate and save wait_until timestamp
+                                    wait_until_timestamp = time.time() + wait_seconds
+                                    tasks["wait_until"] = wait_until_timestamp
+                                    tasks["last_wait_duration"] = wait_minutes
                                     self.device_tasks[device] = tasks
                                     self._save_tasks_to_file()
                                     
-                                    now_utc = datetime.now(timezone.utc)
-                                    current_time = now_utc.strftime("%H:%M:%S UTC")
-                                    logger.info(f"[{device}] ⏸️  Blocked time ({current_time}). Sleeping 5 minutes...")
-                                    time.sleep(300)  # Sleep 5 minutes and recheck
-                                self._safe_login(device, adb_process, tasks)
+                                    # Get instance info
+                                    instance_info = self._get_instance_info(device)
+                                    instance_closed = False
+                                    
+                                    if instance_info:
+                                        # Close instance initially
+                                        logger.info(f"[{device}] 🔒 Closing instance: {instance_info['display_name']}...")
+                                        InstanceUtils.close_instance(instance_info['display_name'])
+                                        instance_closed = True
+                                    
+                                    logger.info(f"[{device}] 😴 No tasks available. Waiting {wait_minutes} minutes before retry...")
+                                    time.sleep(wait_seconds)
+                                    
+                                    # Clear wait_until after completing wait
+                                    tasks["wait_until"] = None
+                                    self.device_tasks[device] = tasks
+                                    self._save_tasks_to_file()
                                 
-                                no_action_counter = 0
+                                    # Check blocked hours loop
+                                    while self.is_within_blocked_hours():
+                                        # Close instance on first entry to blocked hours
+                                        if not instance_closed and instance_info:
+                                            logger.info(f"[{device}] 🛑 Entering blocked hours. Closing app and instance...")
+                                            try:
+                                                adb_process.close_app(device, tasks.get("global"))
+                                            except:
+                                                pass  # App might already be closed
+                                            time.sleep(5)
+                                            InstanceUtils.close_instance(instance_info['instance'])
+                                            instance_closed = True
+                                        
+                                        using_up = True
+                                        # Save using_up state back to tasks
+                                        tasks["using_up"] = using_up
+                                        self.device_tasks[device] = tasks
+                                        self._save_tasks_to_file()
+                                        
+                                        now_utc = datetime.now(timezone.utc)
+                                        current_time = now_utc.strftime("%H:%M:%S UTC")
+                                        logger.info(f"[{device}] ⏸️  Blocked time ({current_time}). Sleeping 5 minutes...")
+                                        time.sleep(300)  # Sleep 5 minutes and recheck
+                                    
+                                    # Restart instance after exiting blocked hours
+                                    if instance_closed and instance_info:
+                                        logger.info(f"[{device}] ✅ Exiting blocked hours. Starting instance: {instance_info['display_name']}...")
+                                        InstanceUtils.start_instance(instance_info['instance'])
+                                        logger.info(f"[{device}] ⏳ Waiting for instance to boot (100 seconds)...")
+                                        time.sleep(100)
+                                        
+                                        # Reconnect ADB after instance restart
+                                        logger.info(f"[{device}] 🔌 Reconnecting ADB...")
+                                        max_retries = 5
+                                        for retry in range(max_retries):
+                                            try:
+                                                adb_process.connect_device(device)
+                                                logger.info(f"[{device}] ✅ ADB reconnected successfully")
+                                                break
+                                            except Exception as e:
+                                                if retry < max_retries - 1:
+                                                    logger.warning(f"[{device}] ⚠️  ADB connection failed (attempt {retry+1}/{max_retries}), retrying...")
+                                                    time.sleep(10)
+                                                else:
+                                                    logger.error(f"[{device}] ❌ Failed to reconnect ADB after {max_retries} attempts")
+                                                    raise
+                                        
+                                        instance_closed = False  # RESET FLAG after starting
+                                    
+                                    self._safe_login(device, adb_process, tasks)
+                                    
+                                    no_action_counter = 0
+                                except Exception as e:
+                                    logger.error(f"[{device}] ❌ Error during wait/restart sequence: {e}")
+                                    logger.error(traceback.format_exc())
+                                    # Try to recover by restarting instance if it's closed
+                                    if instance_closed and instance_info:
+                                        try:
+                                            logger.info(f"[{device}] 🔄 Attempting recovery: restarting instance...")
+                                            InstanceUtils.start_instance(instance_info['instance'])
+                                            time.sleep(100)
+                                            adb_process.connect_device(device)
+                                            instance_closed = False
+                                        except:
+                                            logger.error(f"[{device}] ❌ Recovery failed")
+                                    # Continue to next iteration
                                 continue
                             time.sleep(2 * random.uniform(0.7, 1.4))
                             continue
@@ -505,7 +632,6 @@ class GameController:
             
             if device in self.device_threads:
                 del self.device_threads[device]
-                
                 
     def stop_all(self):
         """Stop all device tasks and threads"""
