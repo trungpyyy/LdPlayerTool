@@ -84,11 +84,11 @@
     "recruitment": true,
     "army_count": 4,
     "global": false,
-    "delay_min": 120,
-    "delay_max": 130,
-    "using_up": true,
+    "delay_min": 110,
+    "delay_max": 125,
+    "using_up": false,
     "wait_until": null,
-    "last_wait_duration": 130
+    "last_wait_duration": 0
   },
   "127.0.0.1:5555": {
     "farm": true,
@@ -102,13 +102,13 @@
     "gold": true,
     "built": false,
     "recruitment": true,
-    "army_count": 4,
+    "army_count": 5,
     "global": false,
     "delay_min": 145,
     "delay_max": 155,
-    "using_up": true,
+    "using_up": false,
     "wait_until": null,
-    "last_wait_duration": 148
+    "last_wait_duration": 0
   },
   "127.0.0.1:5565": {
     "farm": true,
@@ -124,10 +124,7 @@
     "recruitment": true,
     "army_count": 4,
     "global": true,
-    "delay_min": 120,
-    "delay_max": 130,
-    "wait_until": null,
-    "last_wait_duration": 127,
-    "using_up": true
+    "delay_min": 110,
+    "delay_max": 125
   }
 }

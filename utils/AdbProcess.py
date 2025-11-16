@@ -57,6 +57,15 @@ class AdbProcess:
         except Exception as e:
             logger.error(f"Error closing app: {e}")
 
+    def connect_device(self, device_id: str):
+        """Connect to a device using uiautomator2"""
+        try:
+            d = self._get_device(device_id)
+            logger.info(f"Device {device_id} connected successfully")
+            return True
+        except Exception as e:
+            logger.error(f"Failed to connect to device {device_id}: {e}")
+            return False
     def start_app(self, device_id: str, is_global: bool):
         """Start the RoK app gracefully"""
         try:
@@ -67,7 +76,7 @@ class AdbProcess:
             d.app_start(package)
 
             # Randomized post-launch wait
-            time.sleep(random.uniform(15, 25))
+            time.sleep(random.uniform(25, 35))
 
             # Tap center with jitter
             x = 360 + random.randint(-15, 15)

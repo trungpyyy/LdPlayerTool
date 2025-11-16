@@ -43,7 +43,7 @@ class GameController:
             # Lock để tránh nhiều device login cùng lúc
             self.login_lock = threading.Lock()
             self.last_login_time = 0
-            self.min_login_delay = random.randint(180, 300)
+            self.min_login_delay = random.randint(120, 240)
             logger.info("GameController initialized successfully")
             # Restart ADB trong thread phụ để không block UI
             threading.Thread(
@@ -351,7 +351,7 @@ class GameController:
             # Load persisted tasks and ensure defaults
             tasks = self.device_tasks[device]
             using_up = tasks.get("using_up", False)
-            
+            instance_info = self._get_instance_info(device)
             # Ensure all required fields exist
             if "using_up" not in tasks:
                 tasks["using_up"] = False
@@ -373,7 +373,10 @@ class GameController:
                 tasks["wait_until"] = None
                 self.device_tasks[device] = tasks
                 self._save_tasks_to_file()
-            
+            if adb_process.connect_device(device) is False:
+                InstanceUtils.start_instance(instance_info['instance'])
+                logger.info(f"[{device}] ⏳ Waiting for instance to boot (100 seconds)...")
+                time.sleep(100)
             while True:
                 try:
                     if self.device_paused.get(device, False):
@@ -528,14 +531,12 @@ class GameController:
                                     self.device_tasks[device] = tasks
                                     self._save_tasks_to_file()
                                     
-                                    # Get instance info
-                                    instance_info = self._get_instance_info(device)
                                     instance_closed = False
                                     
                                     if instance_info:
                                         # Close instance initially
                                         logger.info(f"[{device}] 🔒 Closing instance: {instance_info['display_name']}...")
-                                        InstanceUtils.close_instance(instance_info['display_name'])
+                                        InstanceUtils.close_instance(instance_info['instance'])
                                         instance_closed = True
                                     
                                     logger.info(f"[{device}] 😴 No tasks available. Waiting {wait_minutes} minutes before retry...")
@@ -570,6 +571,8 @@ class GameController:
                                         logger.info(f"[{device}] ⏸️  Blocked time ({current_time}). Sleeping 5 minutes...")
                                         time.sleep(300)  # Sleep 5 minutes and recheck
                                     
+                                    logger.info(f"[{device}] 🎯 Exited blocked hours loop. Instance closed: {instance_closed}")
+                                    
                                     # Restart instance after exiting blocked hours
                                     if instance_closed and instance_info:
                                         logger.info(f"[{device}] ✅ Exiting blocked hours. Starting instance: {instance_info['display_name']}...")
@@ -595,7 +598,10 @@ class GameController:
                                         
                                         instance_closed = False  # RESET FLAG after starting
                                     
+                                    # Always login after exiting blocked hours or wait period
+                                    logger.info(f"[{device}] 🔐 Starting login sequence...")
                                     self._safe_login(device, adb_process, tasks)
+                                    logger.info(f"[{device}] ✅ Login sequence completed")
                                     
                                     no_action_counter = 0
                                 except Exception as e:
