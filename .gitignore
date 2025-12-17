@@ -8,3 +8,5 @@ logs/
 dist/
 build/
 run_auto.bat
+**/tasks.json
+data/tasks.json
