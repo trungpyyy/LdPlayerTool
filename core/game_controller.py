@@ -31,6 +31,7 @@ class GameController:
             self.device_tasks = {}
             self.current_device = None
             self.device_threads = {}
+            self._connected_devices = set()  # Track connected devices to avoid repeated checks
             self.device_paused = {}
             self.farm_priority = {}
             self.current_farm_index = {}
@@ -44,6 +45,13 @@ class GameController:
             self.login_lock = threading.Lock()
             self.last_login_time = 0
             self.min_login_delay = random.randint(120, 240)
+            # Lock để tránh nhiều device start instance cùng lúc
+            self.instance_start_lock = threading.Lock()
+            self.last_instance_start_time = 0
+            self.min_instance_start_delay = random.randint(60, 120)
+            # Lock để chỉ 1 instance chạy task (không phải cave/explore) tại một thời điểm
+            self.single_instance_lock = threading.Lock()
+            self.current_running_device = None
             logger.info("GameController initialized successfully")
             # Restart ADB trong thread phụ để không block UI
             threading.Thread(
@@ -196,6 +204,22 @@ class GameController:
         try:
             # Save current device tasks if there's a current device
             if self.current_device and current_tasks:
+                # Preserve internal state fields when saving current device
+                existing_current_tasks = self.device_tasks.get(self.current_device, {})
+                preserved_fields = ["using_up", "wait_until", "last_wait_duration"]
+                for field in preserved_fields:
+                    # Preserve from existing if field not in current_tasks from UI
+                    if field not in current_tasks:
+                        if field in existing_current_tasks:
+                            current_tasks[field] = existing_current_tasks[field]
+                        else:
+                            # Set default only if doesn't exist anywhere
+                            if field == "using_up":
+                                current_tasks[field] = False
+                            elif field == "wait_until":
+                                current_tasks[field] = None
+                            elif field == "last_wait_duration":
+                                current_tasks[field] = 0
                 self.device_tasks[self.current_device] = current_tasks
 
             self.current_device = device
@@ -206,7 +230,7 @@ class GameController:
             # Get saved tasks for the selected device, or empty dict
             saved_tasks = self.device_tasks.get(device, {})
             
-            # Ensure required fields exist with default values
+            # Ensure required fields exist with default values (preserve existing values)
             if "using_up" not in saved_tasks:
                 saved_tasks["using_up"] = False
             if "wait_until" not in saved_tasks:
@@ -244,16 +268,18 @@ class GameController:
             # Preserve internal state fields that shouldn't be overwritten by UI
             preserved_fields = ["using_up", "wait_until", "last_wait_duration"]
             for field in preserved_fields:
-                if field in existing_tasks and field not in tasks:
-                    tasks[field] = existing_tasks[field]
-            
-            # Ensure required fields exist with default values
-            if "using_up" not in tasks:
-                tasks["using_up"] = False
-            if "wait_until" not in tasks:
-                tasks["wait_until"] = None
-            if "last_wait_duration" not in tasks:
-                tasks["last_wait_duration"] = 0
+                # Always preserve from existing_tasks if it exists, unless UI explicitly provides it
+                if field not in tasks:
+                    if field in existing_tasks:
+                        tasks[field] = existing_tasks[field]
+                    else:
+                        # Only set default if field doesn't exist in either place
+                        if field == "using_up":
+                            tasks[field] = False
+                        elif field == "wait_until":
+                            tasks[field] = None
+                        elif field == "last_wait_duration":
+                            tasks[field] = 0
                 
             self.device_tasks[device] = tasks
             # Persist tasks change
@@ -300,36 +326,58 @@ class GameController:
                 return res_type
         return None
     
-    def _safe_login(self, device, adb_process, tasks):        
-        # Thêm random delay ban đầu trước khi thử login (10-30 giây)
-        initial_delay = random.randint(10, 30)
-        time.sleep(initial_delay)
+    def _safe_login(self, device, adb_process: AdbProcess, tasks):        
+        # # Thêm random delay ban đầu trước khi thử login (10-30 giây)
+        # initial_delay = random.randint(10, 30)
+        # time.sleep(initial_delay)
         
         # Acquire lock để đảm bảo chỉ 1 device login tại một thời điểm
-        with self.login_lock:
-            # Kiểm tra thời gian từ lần login cuối
+        # with self.login_lock:
+        #     # Kiểm tra thời gian từ lần login cuối
+        current_time = time.time()
+        time_since_last_login = current_time - self.last_login_time
+        
+        if time_since_last_login < self.min_login_delay:
+            additional_wait = self.min_login_delay - time_since_last_login
+            time.sleep(additional_wait)
+        
+        # Thực hiện login
+        adb_process.start_app(device, tasks.get("global"))
+        
+        # Cập nhật thời gian login cuối
+        self.last_login_time = time.time()
+    
+    def _safe_start_instance(self, instance_name):
+        """Safely start a BlueStacks instance with delays and locking"""
+        # Thêm random delay ban đầu trước khi thử start instance (10-30 giây)
+        initial_delay = random.randint(10, 15)
+        time.sleep(initial_delay)
+        
+        # Acquire lock để đảm bảo chỉ 1 device start instance tại một thời điểm
+        with self.instance_start_lock:
+            # Kiểm tra thời gian từ lần start instance cuối
             current_time = time.time()
-            time_since_last_login = current_time - self.last_login_time
+            time_since_last_start = current_time - self.last_instance_start_time
             
-            if time_since_last_login < self.min_login_delay:
-                additional_wait = self.min_login_delay - time_since_last_login
+            if time_since_last_start < self.min_instance_start_delay:
+                additional_wait = self.min_instance_start_delay - time_since_last_start
                 time.sleep(additional_wait)
             
-            # Thực hiện login
-            adb_process.start_app(device, tasks.get("global"))
+            # Thực hiện start instance
+            InstanceUtils.start_instance(instance_name)
             
-            # Cập nhật thời gian login cuối
-            self.last_login_time = time.time()
+            # Cập nhật thời gian start instance cuối
+            self.last_instance_start_time = time.time()
             
-            # Thêm delay sau khi login
-            post_login_delay = random.randint(30, 60)
-            time.sleep(post_login_delay)
+            # Thêm delay sau khi start instance
+            post_start_delay = random.randint(20, 40)
+            time.sleep(post_start_delay)
     
     def is_within_blocked_hours(self):
-        """Check if current time is within blocked hours (8:00-15:00 UTC)"""
+        """Check if current time is within blocked hours (9:00-15:00 UTC)"""
         now_utc = datetime.now(timezone.utc)
         current_hour = now_utc.hour
-        return 8 <= current_hour < 15
+        return 8 < current_hour <= 15
     
     def _get_instance_info(self, device):
         """Get BlueStacks instance info for device"""
@@ -362,10 +410,11 @@ class GameController:
             
             # Check if we need to resume waiting from a previous session
             wait_until = tasks.get("wait_until")
+            _last_wait_duration = tasks.get("last_wait_duration", 0)
             if wait_until:
                 current_time = time.time()
-                if current_time < wait_until:
-                    remaining_seconds = int(wait_until - current_time)
+                if current_time < wait_until + _last_wait_duration * 60:
+                    remaining_seconds = int(wait_until + _last_wait_duration * 60 - current_time)
                     remaining_minutes = remaining_seconds // 60
                     logger.info(f"[{device}] ⏰ Resuming wait: {remaining_minutes} minutes remaining...")
                     time.sleep(remaining_seconds)
@@ -373,21 +422,48 @@ class GameController:
                 tasks["wait_until"] = None
                 self.device_tasks[device] = tasks
                 self._save_tasks_to_file()
-            if adb_process.connect_device(device) is False:
-                InstanceUtils.start_instance(instance_info['instance'])
-                logger.info(f"[{device}] ⏳ Waiting for instance to boot (100 seconds)...")
-                time.sleep(100)
             while True:
                 try:
                     if self.device_paused.get(device, False):
                         time.sleep(5 * random.uniform(0.7, 1.4))
                         continue
+                    
+                    # Check if this is cave/explore task (allowed to run concurrently)
+                    tasks = self.device_tasks.get(device, {})
+                    is_cave_or_explore = tasks.get("cave") or tasks.get("explore")
+                    
+                    # For non-cave/explore tasks, only allow 1 instance at a time
+                    if not is_cave_or_explore:
+                        if self.current_running_device is not None and self.current_running_device != device:
+                            # Another device is running, wait
+                            logger.info(f"[{device}] ⏳ Waiting for another device to finish...")
+                            time.sleep(10 * random.uniform(0.7, 1.4))
+                            continue
+                        # Acquire lock for this device
+                        if self.current_running_device != device:
+                            with self.single_instance_lock:
+                                if self.current_running_device is None:
+                                    self.current_running_device = device
+                                else:
+                                    logger.info(f"[{device}] ⏳ Waiting for another device to finish...")
+                                    time.sleep(10 * random.uniform(0.7, 1.4))
+                                    continue
+                    # Only check connection if not already connected or failed recently
+                    if device not in self._connected_devices:
+                        if adb_process.connect_device(device) is False:
+                            logger.info(f"[{device}] 🔄 Starting instance: {instance_info['display_name']}...")
+                            self._safe_start_instance(instance_info['instance'])
+                            logger.info(f"[{device}] ⏳ Waiting for instance to boot (100 seconds)...")
+                            time.sleep(60)
+                        else:
+                            self._connected_devices.add(device)
                     executed_any = False
                     houses = load_data().get(device, {}).get("houses", [])
                     
                     # Capture screenshot
                     img = adb_process.capture(device)
                     if img is None:
+                        self._connected_devices.discard(device)  # Mark as disconnected
                         time.sleep(2 * random.uniform(0.7, 1.4))
                         continue
                     tasks = self.device_tasks[device]     
@@ -463,6 +539,14 @@ class GameController:
                         farm.device_id = device
                         
                         if using_up is True:
+                            ### using get vip
+                            logger.info(f"[{device}] ⏳ Performing action get vip...")
+                            farm.perform_action_get_vip()
+                            time.sleep(0.5 * random.uniform(0.7, 1.4))
+
+                            logger.info(f"[{device}] ⏳ Performing action using up...")
+                            self.adbProcess.tap(device, 1230, 665)
+                            time.sleep(0.5 * random.uniform(0.7, 1.4))
                             if farm.perform_action_using_up():
                                 using_up = False
                                 # Save using_up state back to tasks
@@ -504,7 +588,7 @@ class GameController:
                     
                     # Decide sleep and no-action policy based on explore/cave
                     if tasks.get("cave"):
-                        time.sleep(2 * random.uniform(0.7, 1.4))
+                        time.sleep(1 * random.uniform(0.7, 1.4))
                     elif tasks.get("explore"):
                         time.sleep(10 * random.uniform(0.7, 1.4))
                     else:
@@ -515,6 +599,11 @@ class GameController:
                             no_action_counter += 1
                             if no_action_counter >= 2:
                                 try:
+                                    # Release single instance lock before waiting
+                                    if self.current_running_device == device:
+                                        with self.single_instance_lock:
+                                            self.current_running_device = None
+                                    
                                     # LOGOUT: Đóng app
                                     adb_process.close_app(device, tasks.get("global"))
                                     
@@ -525,8 +614,7 @@ class GameController:
                                     wait_seconds = wait_minutes * 60
                                     
                                     # Calculate and save wait_until timestamp
-                                    wait_until_timestamp = time.time() + wait_seconds
-                                    tasks["wait_until"] = wait_until_timestamp
+                                    tasks["wait_until"] = time.time()
                                     tasks["last_wait_duration"] = wait_minutes
                                     self.device_tasks[device] = tasks
                                     self._save_tasks_to_file()
@@ -535,8 +623,10 @@ class GameController:
                                     
                                     if instance_info:
                                         # Close instance initially
-                                        logger.info(f"[{device}] 🔒 Closing instance: {instance_info['display_name']}...")
-                                        InstanceUtils.close_instance(instance_info['instance'])
+                                        logger.info(f"[{device}] 🔒 Closing instance: {instance_info['instance']}...")
+                                        adb_process.adb_disconnect(device)
+                                        InstanceUtils.close_instance(instance_info['display_name'])
+                                        self._connected_devices.discard(device)  # Mark as disconnected
                                         instance_closed = True
                                     
                                     logger.info(f"[{device}] 😴 No tasks available. Waiting {wait_minutes} minutes before retry...")
@@ -557,12 +647,13 @@ class GameController:
                                             except:
                                                 pass  # App might already be closed
                                             time.sleep(5)
-                                            InstanceUtils.close_instance(instance_info['instance'])
+                                            adb_process.adb_disconnect(device)
+                                            InstanceUtils.close_instance(instance_info['display_name'])
+                                            self._connected_devices.discard(device)  # Mark as disconnected
                                             instance_closed = True
-                                        
-                                        using_up = True
+
                                         # Save using_up state back to tasks
-                                        tasks["using_up"] = using_up
+                                        tasks["using_up"] = True
                                         self.device_tasks[device] = tasks
                                         self._save_tasks_to_file()
                                         
@@ -575,17 +666,27 @@ class GameController:
                                     
                                     # Restart instance after exiting blocked hours
                                     if instance_closed and instance_info:
+                                        # Wait to acquire single instance lock before starting
+                                        logger.info(f"[{device}] ⏳ Waiting for single instance lock...")
+                                        while True:
+                                            with self.single_instance_lock:
+                                                if self.current_running_device is None:
+                                                    self.current_running_device = device
+                                                    logger.info(f"[{device}] 🔓 Acquired single instance lock")
+                                                    break
+                                            time.sleep(10 * random.uniform(0.7, 1.4))
+                                        
                                         logger.info(f"[{device}] ✅ Exiting blocked hours. Starting instance: {instance_info['display_name']}...")
-                                        InstanceUtils.start_instance(instance_info['instance'])
-                                        logger.info(f"[{device}] ⏳ Waiting for instance to boot (100 seconds)...")
-                                        time.sleep(100)
+                                        self._safe_start_instance(instance_info['instance'])
+                                        logger.info(f"[{device}] ⏳ Waiting for instance to boot (60 seconds)...")
+                                        time.sleep(60)
                                         
                                         # Reconnect ADB after instance restart
                                         logger.info(f"[{device}] 🔌 Reconnecting ADB...")
                                         max_retries = 5
                                         for retry in range(max_retries):
                                             try:
-                                                adb_process.connect_device(device)
+                                                adb_process.adb_connect(device)
                                                 logger.info(f"[{device}] ✅ ADB reconnected successfully")
                                                 break
                                             except Exception as e:
@@ -611,8 +712,8 @@ class GameController:
                                     if instance_closed and instance_info:
                                         try:
                                             logger.info(f"[{device}] 🔄 Attempting recovery: restarting instance...")
-                                            InstanceUtils.start_instance(instance_info['instance'])
-                                            time.sleep(100)
+                                            self._safe_start_instance(instance_info['instance'])
+                                            time.sleep(60)
                                             adb_process.connect_device(device)
                                             instance_closed = False
                                         except:
@@ -630,9 +731,17 @@ class GameController:
                     logger.error(traceback.format_exc())
                     time.sleep(config.ERROR_RETRY_DELAY)
                     
+            # Release lock when thread ends
+            if self.current_running_device == device:
+                with self.single_instance_lock:
+                    self.current_running_device = None
             del self.device_threads[device]
             
         except Exception as e:
+            # Release lock on error
+            if self.current_running_device == device:
+                with self.single_instance_lock:
+                    self.current_running_device = None
             error_msg = f"Critical error in device task execution for {device}: {e}"
             logger.error(traceback.format_exc())
             

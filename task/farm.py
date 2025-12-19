@@ -1,3 +1,4 @@
+import random
 import threading
 import time
 from utils.AdbProcess import AdbProcess
@@ -29,6 +30,7 @@ class Farm:
             if not coords:
                 return None
             self.adb_process.tap(self.device_id, *coords)
+            time.sleep(0.5 * random.uniform(0.7, 1.4))
             return True
 
         # Step 1: open bag
@@ -37,8 +39,8 @@ class Farm:
                 return False
 
         # Step 2: open up menu
-        if tap_wait("up") is None:
-            return False
+        time.sleep(1)
+        self.adb_process.tap(self.device_id, 620, 80)
 
         stop_event = threading.Event()
         success_flag = threading.Event()  # <-- will be set if success
@@ -87,7 +89,7 @@ class Farm:
         return success_flag.is_set()
 
     def perform_action_farm(
-        self, resource="food", delay=0.8, farm_alliance: bool = False
+        self, resource="food", farm_alliance: bool = False
     ):
         """Perform search farm action by detecting and tapping on specific icons."""
 
@@ -114,12 +116,12 @@ class Farm:
                 self.adb_process.tap(self.device_id, 640, 360)
             else:
                 self.adb_process.tap(self.device_id, *coords)
-            time.sleep(delay)
+            time.sleep(1)
             return True
 
         if tap_wait("home") is None:
             return
-
+        time.sleep(1)
         for key in ["search", "resource", "searching"]:
             if tap_wait(key) is None:
                 return
@@ -150,7 +152,7 @@ class Farm:
                 if not stop_event.is_set():
                     stop_event.set()
                     self.adb_process.tap(self.device_id, 640, 360)
-                    time.sleep(delay)
+                    time.sleep(1)
                     tap_wait("goback")
                     self.detect.wait_until_found(self.device_id, "./data/images/home.png")
 
@@ -180,3 +182,26 @@ class Farm:
 
         t1.join()
         t2.join()
+
+    ### add task get vip
+
+    def perform_action_get_vip(self):
+        position_menu_vip = (140, 60)
+        position_claim = (942, 360)
+        position_screen_to_close = (605, 635)
+        position_claim_daily_chest = (1020, 165)
+        position_screen_to_close_2 = (605, 635)
+        position_close_menu = (1090, 83)
+        self.adb_process.tap(self.device_id, *position_menu_vip)
+        time.sleep(1)
+        self.adb_process.tap(self.device_id, *position_claim)
+        time.sleep(1.5)
+        self.adb_process.tap(self.device_id, *position_screen_to_close)
+        time.sleep(1)
+        self.adb_process.tap(self.device_id, *position_claim_daily_chest)
+        time.sleep(1.5)
+        self.adb_process.tap(self.device_id, *position_screen_to_close_2)
+        time.sleep(1)
+        self.adb_process.tap(self.device_id, *position_close_menu)
+        time.sleep(1)
+        return True
