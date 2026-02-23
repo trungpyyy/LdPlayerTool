@@ -229,7 +229,7 @@ class GameController:
             
             # Get saved tasks for the selected device, or empty dict
             saved_tasks = self.device_tasks.get(device, {})
-            
+            logger.info(saved_tasks)
             # Ensure required fields exist with default values (preserve existing values)
             if "using_up" not in saved_tasks:
                 saved_tasks["using_up"] = False
@@ -237,7 +237,7 @@ class GameController:
                 saved_tasks["wait_until"] = None
             if "last_wait_duration" not in saved_tasks:
                 saved_tasks["last_wait_duration"] = 0
-            
+            logger.info(saved_tasks )
             # Save initialized tasks back
             self.device_tasks[device] = saved_tasks
             self._save_tasks_to_file()
@@ -377,7 +377,7 @@ class GameController:
         """Check if current time is within blocked hours (9:00-15:00 UTC)"""
         now_utc = datetime.now(timezone.utc)
         current_hour = now_utc.hour
-        return 8 < current_hour <= 15
+        return 8 <= current_hour <= 15
     
     def _get_instance_info(self, device):
         """Get BlueStacks instance info for device"""
@@ -395,6 +395,8 @@ class GameController:
             farm = Farm(adb_process=adb_process, detect=detect)
             recruitment = Recruitment(adb_process=adb_process, detect=detect)
             no_action_counter = 0
+            
+            enable_close_instance = False
             
             # Load persisted tasks and ensure defaults
             tasks = self.device_tasks[device]
@@ -428,8 +430,95 @@ class GameController:
                         time.sleep(5 * random.uniform(0.7, 1.4))
                         continue
                     
-                    # Check if this is cave/explore task (allowed to run concurrently)
+                    # Luôn reload tasks mới nhất từ bộ nhớ
                     tasks = self.device_tasks.get(device, {})
+
+                    # Global blocked-hours guard: luôn ưu tiên check giờ chặn
+                    if self.is_within_blocked_hours():
+                        instance_closed = False
+                        try:
+                            if instance_info and enable_close_instance:
+                                # Đảm bảo app/instance được đóng trong giờ chặn
+                                logger.info(f"[{device}] 🛑 Entering blocked hours (global guard). Closing app and instance...")
+                                try:
+                                    adb_process.close_app(device, tasks.get("global"))
+                                except Exception:
+                                    pass  # App có thể đã tắt
+                                time.sleep(5)
+                                adb_process.adb_disconnect(device)
+                                InstanceUtils.close_instance(instance_info["display_name"])
+                                self._connected_devices.discard(device)
+                                instance_closed = True
+
+                            # Luôn set using_up để sau khi hết blocked sẽ chạy using_up
+                            using_up = True
+                            tasks["using_up"] = True
+                            self.device_tasks[device] = tasks
+                            self._save_tasks_to_file()
+
+                            # Ở yên trong blocked hours, 5 phút check một lần
+                            while self.is_within_blocked_hours():
+                                now_utc = datetime.now(timezone.utc)
+                                current_time = now_utc.strftime("%H:%M:%S UTC")
+                                logger.info(f"[{device}] ⏸️  Blocked time (global guard {current_time}). Sleeping 5 minutes...")
+                                time.sleep(300)
+
+                            logger.info(f"[{device}] 🎯 Exited blocked hours (global guard). Instance closed: {instance_closed}")
+
+                            # Sau khi hết blocked hours thì start lại instance & ADB nếu đã đóng
+                            if instance_closed and instance_info and enable_close_instance:
+                                logger.info(f"[{device}] ⏳ Waiting for single instance lock (after blocked hours)...")
+                                while True:
+                                    with self.single_instance_lock:
+                                        if self.current_running_device is None:
+                                            self.current_running_device = device
+                                            logger.info(f"[{device}] 🔓 Acquired single instance lock (after blocked hours)")
+                                            break
+                                    time.sleep(10 * random.uniform(0.7, 1.4))
+
+                                logger.info(f"[{device}] ✅ Exiting blocked hours. Starting instance: {instance_info['display_name']}...")
+                                self._safe_start_instance(instance_info["instance"])
+                                logger.info(f"[{device}] ⏳ Waiting for instance to boot (60 seconds)...")
+                                time.sleep(60)
+
+                                # Reconnect ADB sau khi khởi động lại instance
+                                logger.info(f"[{device}] 🔌 Reconnecting ADB after blocked hours...")
+                                max_retries = 5
+                                for retry in range(max_retries):
+                                    try:
+                                        adb_process.adb_connect(device)
+                                        logger.info(f"[{device}] ✅ ADB reconnected successfully after blocked hours")
+                                        break
+                                    except Exception as e:
+                                        if retry < max_retries - 1:
+                                            logger.warning(f"[{device}] ⚠️  ADB connection failed after blocked hours (attempt {retry+1}/{max_retries}), retrying...")
+                                            time.sleep(10)
+                                        else:
+                                            logger.error(f"[{device}] ❌ Failed to reconnect ADB after blocked hours and {max_retries} attempts")
+                                            raise
+
+                            # Luôn login lại sau khi hết blocked hours
+                            logger.info(f"[{device}] 🔐 Starting login sequence after blocked hours...")
+                            self._safe_login(device, adb_process, tasks)
+                            logger.info(f"[{device}] ✅ Login sequence completed after blocked hours")
+
+                            no_action_counter = 0
+                            continue
+                        except Exception as e:
+                            logger.error(f"[{device}] ❌ Error during global blocked-hours guard: {e}")
+                            logger.error(traceback.format_exc())
+                            # Thử recover nếu instance đã đóng
+                            if instance_closed and instance_info:
+                                try:
+                                    logger.info(f"[{device}] 🔄 Attempting recovery after blocked-hours error: restarting instance...")
+                                    self._safe_start_instance(instance_info["instance"])
+                                    time.sleep(60)
+                                    adb_process.connect_device(device)
+                                except Exception:
+                                    logger.error(f"[{device}] ❌ Recovery after blocked-hours error failed")
+                            continue
+
+                    # Check if this is cave/explore task (allowed to run concurrently)
                     is_cave_or_explore = tasks.get("cave") or tasks.get("explore")
                     
                     # For non-cave/explore tasks, only allow 1 instance at a time
@@ -533,19 +622,26 @@ class GameController:
                         check_existed = train.auto_train_units(img)
                         if check_existed:
                             executed_any = True
-
+                    farm.device_id = device
+                    ## Get resource
+                    if no_action_counter < 1:
+                        farm.perform_action_get_resource()
                     # Farming
                     if tasks.get("farm"):
-                        farm.device_id = device
+                        
                         
                         if using_up is True:
                             ### using get vip
                             logger.info(f"[{device}] ⏳ Performing action get vip...")
                             farm.perform_action_get_vip()
-                            time.sleep(0.5 * random.uniform(0.7, 1.4))
-
+                            time.sleep(0.5 * random.uniform(1.5, 2))
                             logger.info(f"[{device}] ⏳ Performing action using up...")
                             self.adbProcess.tap(device, 1230, 665)
+                            time.sleep(0.5 * random.uniform(1.5, 2))
+                            farm.perform_action_claim_cd()
+                            time.sleep(0.5 * random.uniform(2, 2.5))
+
+
                             time.sleep(0.5 * random.uniform(0.7, 1.4))
                             if farm.perform_action_using_up():
                                 using_up = False
@@ -621,7 +717,7 @@ class GameController:
                                     
                                     instance_closed = False
                                     
-                                    if instance_info:
+                                    if instance_info and enable_close_instance:
                                         # Close instance initially
                                         logger.info(f"[{device}] 🔒 Closing instance: {instance_info['instance']}...")
                                         adb_process.adb_disconnect(device)
@@ -640,7 +736,7 @@ class GameController:
                                     # Check blocked hours loop
                                     while self.is_within_blocked_hours():
                                         # Close instance on first entry to blocked hours
-                                        if not instance_closed and instance_info:
+                                        if not instance_closed and instance_info and enable_close_instance:
                                             logger.info(f"[{device}] 🛑 Entering blocked hours. Closing app and instance...")
                                             try:
                                                 adb_process.close_app(device, tasks.get("global"))
@@ -665,7 +761,7 @@ class GameController:
                                     logger.info(f"[{device}] 🎯 Exited blocked hours loop. Instance closed: {instance_closed}")
                                     
                                     # Restart instance after exiting blocked hours
-                                    if instance_closed and instance_info:
+                                    if instance_closed and instance_info and enable_close_instance:
                                         # Wait to acquire single instance lock before starting
                                         logger.info(f"[{device}] ⏳ Waiting for single instance lock...")
                                         while True:

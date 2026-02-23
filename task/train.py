@@ -1,4 +1,5 @@
 import logging
+import random
 import time
 import cv2
 from utils.AdbProcess import AdbProcess
@@ -21,14 +22,14 @@ class TroopTrainer:
         pos_tap = self.detect.wait_until_found(self.device, template=template_path, timeout=10)
         if pos_tap:
             self.adbProcess.tap(self.device, *pos_tap)
-        time.sleep(0.5)
+        time.sleep(random.uniform(1.2, 1.5))
         if train_xe:
             xe_pos = self.detect.wait_until_found(self.device, "./data/images/t1_train.png")
             if xe_pos:
                 self.adbProcess.tap(self.device, *xe_pos)
-        time.sleep(0.7)
+        time.sleep(random.uniform(1.2, 1.5))
         self.adbProcess.tap(self.device, 985, 592)  # Tap on "Train" button
-        time.sleep(0.5)
+        time.sleep(random.uniform(1.2, 1.5))
 
     def _train_unit(self, house_name: str, template_path: str, label: str):
         coords = next((h for h in self.houses if h["name"] == house_name), None)
@@ -84,7 +85,7 @@ class TroopTrainer:
                 check_existed = True
                 logger.info(f"Phát hiện {unit['name']} — bắt đầu huấn luyện.")
                 unit["train_func"]()
-                time.sleep(1)
+                time.sleep(1.5)
             else:
                 check_existed = False
         return check_existed

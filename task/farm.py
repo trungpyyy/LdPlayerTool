@@ -1,9 +1,10 @@
+import logging
 import random
 import threading
 import time
 from utils.AdbProcess import AdbProcess
 from utils.Detect import Detect
-
+logger = logging.getLogger(__name__)
 
 class Farm:
     def __init__(self, adb_process: AdbProcess, detect: Detect, device_id=None):
@@ -30,7 +31,7 @@ class Farm:
             if not coords:
                 return None
             self.adb_process.tap(self.device_id, *coords)
-            time.sleep(0.5 * random.uniform(0.7, 1.4))
+            time.sleep(2 * random.uniform(0.7, 1.4))
             return True
 
         # Step 1: open bag
@@ -39,7 +40,7 @@ class Farm:
                 return False
 
         # Step 2: open up menu
-        time.sleep(1)
+        time.sleep(2)
         self.adb_process.tap(self.device_id, 620, 80)
 
         stop_event = threading.Event()
@@ -116,12 +117,12 @@ class Farm:
                 self.adb_process.tap(self.device_id, 640, 360)
             else:
                 self.adb_process.tap(self.device_id, *coords)
-            time.sleep(1)
+            time.sleep(random.uniform(2.0, 2.5))
             return True
 
         if tap_wait("home") is None:
             return
-        time.sleep(1)
+        time.sleep(2)
         for key in ["search", "resource", "searching"]:
             if tap_wait(key) is None:
                 return
@@ -140,7 +141,7 @@ class Farm:
                     for key in ["search", "resource", "searching"]:
                         if tap_wait(key) is None:
                             return
-                    time.sleep(1)
+                    time.sleep(2)
 
         if tap_wait("gather_btn") is None:
             return
@@ -152,7 +153,7 @@ class Farm:
                 if not stop_event.is_set():
                     stop_event.set()
                     self.adb_process.tap(self.device_id, 640, 360)
-                    time.sleep(1)
+                    time.sleep(2)
                     tap_wait("goback")
                     self.detect.wait_until_found(self.device_id, "./data/images/home.png")
 
@@ -183,9 +184,81 @@ class Farm:
         t1.join()
         t2.join()
 
+    ### add task get reource
+
+    def perform_action_get_resource(self) -> bool:
+        # Guard: device must be valid
+        if not self.device_id:
+            logger.warning("perform_action_get_resource aborted: device_id is None")
+            return False
+
+        image_paths = {
+            "food": "./data/images/resource/food_2.png",
+            "wood": "./data/images/resource/wood_2.png",
+            "stone": "./data/images/resource/stone_2.png",
+            "gold": "./data/images/resource/gold_2.png",
+            "home": "./data/images/home.png",
+            "goback": "./data/images/goback.png",  # FIX path
+        }
+
+        def tap_wait(image_key, timeout=10):
+            image_path = image_paths.get(image_key)
+            if not image_path:
+                logger.error(f"Image key not found: {image_key}")
+                return None
+
+            coords = self.detect.wait_until_found(
+                self.device_id,
+                image_path,
+                timeout=timeout,
+            )
+            if not coords:
+                logger.warning(f"Image not found: {image_key}")
+                return None
+
+            self.adb_process.tap(self.device_id, *coords)
+            time.sleep(2 * random.uniform(0.7, 1.4))
+            return True
+        for resource in image_paths:
+            logger.info(f"Getting resource: {resource}")
+            if tap_wait(resource) is None:
+                logger.warning(f"Failed to get resource: {resource}")
+                return False
+
+        return True
+
     ### add task get vip
 
     def perform_action_get_vip(self):
+        def tap_wait(image_key, timeout=10):
+            image_path = image_paths.get(image_key)
+            if not image_path:
+                logger.error(f"Image key not found: {image_key}")
+                return None
+
+            coords = self.detect.wait_until_found(
+                self.device_id,
+                image_path,
+                timeout=timeout,
+            )
+            if not coords:
+                logger.warning(f"Image not found: {image_key}")
+                return None
+
+            self.adb_process.tap(self.device_id, *coords)
+            time.sleep(2 * random.uniform(0.7, 1.4))
+            return True
+        image_paths = {
+            "bag": "./data/images/bag.png",
+            "list": "./data/images/farm/list.png",
+        }
+        # Step 1: open bag
+        if self.detect.find_object_position(
+            self.device_id, image_paths["bag"]
+        ) is None:
+            if tap_wait("list") is None:
+                return False
+
         position_menu_vip = (140, 60)
         position_claim = (942, 360)
         position_screen_to_close = (605, 635)
@@ -193,15 +266,37 @@ class Farm:
         position_screen_to_close_2 = (605, 635)
         position_close_menu = (1090, 83)
         self.adb_process.tap(self.device_id, *position_menu_vip)
-        time.sleep(1)
+        time.sleep(3.5)
         self.adb_process.tap(self.device_id, *position_claim)
-        time.sleep(1.5)
+        time.sleep(3.5)
         self.adb_process.tap(self.device_id, *position_screen_to_close)
-        time.sleep(1)
+        time.sleep(3.5)
         self.adb_process.tap(self.device_id, *position_claim_daily_chest)
-        time.sleep(1.5)
+        time.sleep(4)
         self.adb_process.tap(self.device_id, *position_screen_to_close_2)
-        time.sleep(1)
+        time.sleep(3.5)
         self.adb_process.tap(self.device_id, *position_close_menu)
-        time.sleep(1)
+        time.sleep(3.5)
+        return True
+    ### add task get vip
+
+    def perform_action_claim_cd(self):
+        coords = self.detect.wait_until_found(self.device_id, "./data/images/farm/claim_cd/cd_1.png")
+        if not coords:
+            return None
+        self.adb_process.tap(self.device_id, *coords)
+        position_cd = (187, 217)
+        position_claim_cd = (125, 224)
+        position_confirm = (634, 532)
+        position_back = (40, 33)
+        self.adb_process.tap(self.device_id, *position_cd)
+        time.sleep(3.5)
+        self.adb_process.tap(self.device_id, *position_claim_cd)
+        time.sleep(3.5)
+        self.adb_process.tap(self.device_id, *position_confirm)
+        time.sleep(3.5)
+        self.adb_process.tap(self.device_id, *position_back)
+        time.sleep(3.5)
+        self.adb_process.tap(self.device_id, *position_back)
+        time.sleep(3.5)
         return True

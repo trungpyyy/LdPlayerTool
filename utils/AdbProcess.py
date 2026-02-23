@@ -56,11 +56,11 @@ class AdbProcess:
                 return True
             else:
                 logger.error(f"ADB failed to disconnect from {device_id}: {output}")
-                raise Exception(f"ADB disconnect failed: {output}")
+                return False
 
         except Exception as e:
             logger.error(f"Unexpected error during adb disconnect from {device_id}: {e}")
-            raise
+            return False
 
     def _get_device(self, device_id: str):
         """Get or create a u2 device connection"""
