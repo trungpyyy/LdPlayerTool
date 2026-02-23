@@ -14,8 +14,9 @@ HOUSE_TYPES = [
     "Chuồng ngựa",
     "Trường bắn",
     "Nhà xe",
-    "Nhà tuyển dụng"
+    "Nhà tuyển dụng",
 ]
+
 
 # --- Hàm xử lý file JSON ---
 def load_data():
@@ -24,10 +25,12 @@ def load_data():
             return json.load(f)
     return {}
 
+
 def save_data(data):
     os.makedirs(os.path.dirname(DATA_FILE), exist_ok=True)
     with open(DATA_FILE, "w", encoding="utf-8") as f:
         json.dump(data, f, indent=4, ensure_ascii=False)
+
 
 # --- Mở ảnh bằng OpenCV để lấy tọa độ ---
 def open_image_and_get_coords(img, window_name="Chọn tọa độ"):
@@ -44,12 +47,12 @@ def open_image_and_get_coords(img, window_name="Chọn tọa độ"):
     cv2.setMouseCallback(window_name, click_event)
     cv2.imshow(window_name, img)
 
-
     while not coords:
         if cv2.waitKey(10) == 27:
             break
 
     return coords[0] if coords else (None, None)
+
 
 # --- Giao diện chính ---
 class HouseManager(tk.Toplevel):
@@ -72,17 +75,21 @@ class HouseManager(tk.Toplevel):
 
         self.build_table()
         self.update_display()
+
     def run(self):
         self.deiconify()
         self.lift()
         self.focus_force()
+
     def build_table(self):
         for widget in self.table_frame.winfo_children():
             widget.destroy()
 
         for i, name in enumerate(HOUSE_TYPES):
             # Tên nhà
-            tk.Label(self.table_frame, text=name, width=15, anchor="w").grid(row=i, column=0, padx=5, pady=3)
+            tk.Label(self.table_frame, text=name, width=15, anchor="w").grid(
+                row=i, column=0, padx=5, pady=3
+            )
 
             # Nhãn tọa độ
             coord_label = tk.Label(self.table_frame, text="(chưa có)", width=15)
@@ -90,7 +97,11 @@ class HouseManager(tk.Toplevel):
             self.coord_labels[name] = coord_label
 
             # Nút chọn tọa độ từ ảnh
-            btn = ttk.Button(self.table_frame, text="Chọn từ ảnh", command=lambda n=name: self.pick_coords(n))
+            btn = ttk.Button(
+                self.table_frame,
+                text="Chọn từ ảnh",
+                command=lambda n=name: self.pick_coords(n),
+            )
             btn.grid(row=i, column=2, padx=5)
 
     def update_display(self):
@@ -106,7 +117,10 @@ class HouseManager(tk.Toplevel):
 
     def pick_coords(self, house_name):
 
-        x, y = open_image_and_get_coords(self.adb_process.capture(self.device_id), window_name=f"Chọn tọa độ cho {house_name}")
+        x, y = open_image_and_get_coords(
+            self.adb_process.capture(self.device_id),
+            window_name=f"Chọn tọa độ cho {house_name}",
+        )
         if x is None or y is None:
             messagebox.showwarning("Không có tọa độ", "Bạn chưa chọn vị trí nào.")
             return

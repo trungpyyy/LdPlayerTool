@@ -1,51 +1,53 @@
 import subprocess
 import logging
+import config
 
 logger = logging.getLogger(__name__)
 
 
 class InstanceUtils:
+
     @staticmethod
-    def start_instance(instance):
-        """
-        Start a BlueStacks instance by its instance name (e.g., "Pie64", "Pie64_1")
-        """
-        bluestacks_path = r"C:\Program Files\BlueStacks_msi5\HD-Player.exe"
+    def start_instance(name):
         try:
-            subprocess.Popen(
-                [bluestacks_path, "--instance", instance],
+            subprocess.run(
+                [
+                    config.DNCONSOLE,
+                    "launch",
+                    "--name",
+                    str(name),
+                ],
+                cwd=config.LD_PATH,
                 creationflags=subprocess.CREATE_NO_WINDOW,
+                check=True,
             )
-            logger.info(f"Started BlueStacks instance: {instance}")
+            logger.info(f"Started instance: {name}")
+
         except subprocess.CalledProcessError as e:
-            logger.error(f"Failed to start instance {instance}: {e}")
+            logger.error(f"Failed to start instance {name}: {e}")
         except Exception as e:
-            logger.error(f"Unexpected error starting instance {instance}: {e}")
+            logger.error(f"Unexpected error starting instance {name}: {e}")
 
-    def close_instance(instance):
+    @staticmethod
+    def close_instance(name):
+        """
+        Close LDPlayer instance by name
+        """
         try:
-            # Get full process list with verbose output
-            result = subprocess.run(
-                ["tasklist", "/v", "/fo", "csv"],
-                capture_output=True,
-                text=True,
-                creationflags=subprocess.CREATE_NO_WINDOW
+            subprocess.run(
+                [
+                    config.DNCONSOLE,
+                    "quit",
+                    "--name",
+                    str(name),
+                ],
+                cwd=config.LD_PATH,
+                creationflags=subprocess.CREATE_NO_WINDOW,
+                check=True,
             )
+            logger.info(f"Closed instance: {name}")
 
-            lines = result.stdout.splitlines()
-
-            for line in lines:
-                if "HD-Player.exe" in line and instance in line:
-                    cols = [x.strip('"') for x in line.split('","')]
-                    pid = cols[1]  # PID is the second column
-                    subprocess.run(
-                        ["taskkill", "/F", "/PID", pid],
-                        creationflags=subprocess.CREATE_NO_WINDOW
-                    )
-                    print(f"Killed instance {instance} (PID {pid})")
-                    return
-
-            print(f"No instance found for name: {instance}")
-
+        except subprocess.CalledProcessError as e:
+            logger.error(f"Failed to close instance {name}: {e}")
         except Exception as e:
-            print("Error:", e)
+            logger.error(f"Unexpected error closing instance {name}: {e}")

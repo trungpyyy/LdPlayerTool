@@ -1,7 +1,6 @@
 from asyncio import subprocess
 import hashlib
 import logging
-from time import time
 
 logger = logging.getLogger(__name__)
 

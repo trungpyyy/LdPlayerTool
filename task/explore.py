@@ -3,23 +3,27 @@ import time
 from utils.AdbProcess import AdbProcess
 from utils.Detect import Detect
 import logging
+
 logger = logging.getLogger(__name__)
 ACTION_IMAGES = [
     "./data/images/dotham_1.png",
     "./data/images/dotham_2.png",
     "./data/images/dotham_3.png",
     "./data/images/send.png",
-    "./data/images/goback.png"
+    "./data/images/goback.png",
 ]
 
 ACTION_IMAGES_CAVE_PROBE = [
     "./data/images/cave_probe_4.png",
     "./data/images/send.png",
-    "./data/images/goback.png"
+    "./data/images/goback.png",
 ]
 
+
 class Explore:
-    def __init__(self, adb_process: AdbProcess, detect: Detect, device_id=None, houses=None):
+    def __init__(
+        self, adb_process: AdbProcess, detect: Detect, device_id=None, houses=None
+    ):
         """
         :param adb_process: Instance of AdbProcess to interact with the device.
         :param device_id: ID of the device to perform actions on.
@@ -72,7 +76,9 @@ class Explore:
             return
         time.sleep(0.5)
 
-        cave_probe_pos = self.detect.wait_until_found(self.device_id, "./data/images/dotham_1.png", time_delay=1)
+        cave_probe_pos = self.detect.wait_until_found(
+            self.device_id, "./data/images/dotham_1.png", time_delay=1
+        )
         if cave_probe_pos:
             self.adb_process.tap(self.device_id, *cave_probe_pos)
         else:

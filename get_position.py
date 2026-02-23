@@ -4,7 +4,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 # Connect device and capture screenshot
-d = u2.connect("127.0.0.1:5565")
+d = u2.connect("emulator-5556")
 origin_img = d.screenshot(format='opencv')
 
 # Convert BGR to RGB for matplotlib
